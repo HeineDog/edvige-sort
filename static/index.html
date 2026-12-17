@@ -691,12 +691,19 @@ async function renderSettings() {
 
   // --- Chi smista ---
   const PROVIDERS = {
-    regole: "Solo regole: gratis, nessuna installazione",
-    ollama: "AI sul tuo PC (Ollama): gratis, serve Ollama installato",
-    claude: "Claude: a pagamento, il più preciso",
+    regole: ["Solo regole: gratis e immediato",
+      "Smista con le regole automatiche e i tuoi mittenti fissi, senza installare niente. È velocissimo, ma le mail che non rientrano in nessuna regola " +
+      "vengono giudicate solo da mittente e parole nell'oggetto: sbaglia più spesso."],
+    ollama: ["AI sul tuo PC (Ollama): gratis e privato",
+      "Un modello di AI gira sul tuo computer e legge ogni mail: niente esce dal PC. Serve Ollama installato e un modello scaricato (es. qwen3:4b). " +
+      "Con una scheda video ci mette un paio di secondi a mail; senza, molto di più."],
+    claude: ["Claude, via internet: il più preciso, a pagamento",
+      "Le mail le legge Claude, l'AI di Anthropic: capisce meglio i casi dubbi. Serve un account Anthropic; " +
+      "si paga in base alle mail lette, da meno di un centesimo a qualche decina di centesimi ogni 100 mail secondo il modello."],
   };
+  const providerHint = el("small", {});
   const providerSel = el("select", { onchange: toggleProvider },
-    Object.entries(PROVIDERS).map(([k, v]) => el("option", { value: k, selected: k === s.provider }, v)));
+    Object.entries(PROVIDERS).map(([k, [v]]) => el("option", { value: k, selected: k === s.provider }, v)));
   const ollamaBox = el("div", { class: "row" },
     field("ollama_model", "Modello locale", "Nome del modello in Ollama (es. qwen3:4b, gemma3:4b)", el("input", { type: "text", value: s.ollama_model })));
   const claudeBox = el("div", { class: "row" },
@@ -705,6 +712,7 @@ async function renderSettings() {
       el("select", {}, ["low", "medium", "high"].map((v) => el("option", { value: v, selected: v === s.effort }, v)))));
   const rulesField = field("rules", "Le tue regole, in parole tue", "Le legge l'AI prima di ogni mail.", el("textarea", { value: s.rules }));
   function toggleProvider() {
+    providerHint.textContent = PROVIDERS[providerSel.value][1];
     ollamaBox.hidden = providerSel.value !== "ollama";
     claudeBox.hidden = providerSel.value !== "claude";
     rulesField.hidden = providerSel.value === "regole";
@@ -784,7 +792,7 @@ async function renderSettings() {
 
   const page = el("div", { class: "settings-page" },
     section("smista", "Chi smista le mail", "regole, AI sul PC o Claude",
-      field("provider_", "Modalità", "Mittenti fissi e regole automatiche valgono sempre, gratis.", providerSel), ollamaBox, claudeBox, rulesField),
+      field("provider_", "Modalità", "I mittenti fissi e le regole automatiche valgono sempre, qualunque modalità scegli.", providerSel), providerHint, ollamaBox, claudeBox, rulesField),
     section("categorie", "Categorie", "accendile, rinominale, spiega all'AI cosa ci va",
       el("small", {}, `Una categoria spenta non compare e le sue mail vanno in quella più vicina. ${LABELS.importante} e ${LABELS.spazzatura} sono sempre accese. ` +
         "Se cambi un'etichetta, al salvataggio la rinomino anche in Gmail (le mail la seguono)."),
