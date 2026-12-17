@@ -515,8 +515,8 @@ def index():
     return send_from_directory(app.static_folder, "index.html")
 
 
-# Indirizzi usa-e-getta, uno per messaggio (es. msg-5f2e8cef2f7222.80356705@negozio-esempio.it):
-# li tratto come un mittente solo, "msg-*@negozio-esempio.it".
+# Indirizzi usa-e-getta, uno per messaggio (es. msg-5f2e8cef2f7222.80356705@negozio-esempio.it),
+# tipici dei marketplace: li tratto come un mittente solo, "msg-*@negozio-esempio.it".
 PER_MESSAGE = re.compile(r"^msg-[0-9a-f]+\.\d+@")
 
 
