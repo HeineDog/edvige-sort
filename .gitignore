@@ -1,0 +1,15 @@
+# Segreti: credenziali Google e accesso a Gmail (data/token.json)
+credentials.json
+token.json
+
+# Dati personali: archivio mail, impostazioni, log
+data/
+*.db
+*.log
+
+# Ambiente locale
+.venv/
+__pycache__/
+*.pyc
+.claude/
+.vscode/
