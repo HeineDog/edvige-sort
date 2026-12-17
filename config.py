@@ -62,6 +62,18 @@ DEFAULTS = {
     # Regole a scadenza scritte da te: se la mail contiene il testo (nell'oggetto, oppure nell'indirizzo
     # se il testo ha una "@") ed è più vecchia di "days" giorni, va in Scartate. Valgono sempre, senza AI.
     "expiry_rules": [],
+    # Caselle personali (il nome prima dell'estensione: "gmail" vale per gmail.com, "libero" per libero.it...):
+    # chi scrive da qui è una persona, non un'azienda (foto da tenere, mail vecchie nel dubbio in Da leggere)
+    "personal_domains": ["gmail", "googlemail", "outlook", "hotmail", "live", "msn", "yahoo", "icloud", "me", "mac",
+                         "proton", "protonmail", "gmx", "aol"],
+    # Altri domini dove scrivono persone (università, la tua azienda...): ".edu" vale per tutti i domini .edu
+    "people_domains": [],
+    # Parole che rendono una mail da tenere per sempre, anche se vecchia (le parole di 4 lettere o meno valgono solo intere)
+    "keep_words": ["codici di sicurezza", "puk", "pin", "polizz", "contratt", "diploma", "certificato", "rogito",
+                   "atto notarile", "garanzia", "testament", "eredit", "mutuo"],
+    # Mittenti di treni, voli e bus: le loro mail sono viaggi anche senza parole chiave nell'oggetto
+    "travel_senders": ["ryanair.com", "easyjet.com", "flixbus.com", "flixbus.it", "trainline.com", "vueling.com",
+                       "wizzair.com", "lufthansa.com", "airfrance.com", "klm.com"],
 }
 
 

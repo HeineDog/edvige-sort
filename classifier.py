@@ -11,6 +11,7 @@ Promozioni/Social vengono scartate senza disturbare l'AI.
 """
 import json
 import re
+from functools import lru_cache
 from fnmatch import fnmatch
 import urllib.error
 import urllib.request
@@ -131,9 +132,36 @@ def old_rule(mail: dict, category: str, reason: str, settings: dict) -> tuple[st
 
 
 # Cose che restano utili anche dopo anni (codici, contratti, titoli di studio...)
-OLD_KEEP = re.compile(r"(codici di sicurezza|\bpuk\b|\bpin\b|polizz|contratt|\btesi\b|domanda di laurea|diploma|certificato|"
-                      r"rogito|atto notarile|garanzia|testament|eredit|mutuo)", re.IGNORECASE)
-PEOPLE_DOMAINS = re.compile(r"(\.edu)$", re.IGNORECASE)
+@lru_cache(maxsize=64)
+def _words_regex(words: tuple[str, ...]) -> re.Pattern | None:
+    """Lista di parole (dalle impostazioni) -> regex. Le parole corte (es. "pin") valgono solo intere."""
+    parts = [rf"\b{re.escape(w)}\b" if len(w) <= 4 else re.escape(w) for w in words if w.strip()]
+    return re.compile("(" + "|".join(parts) + ")", re.IGNORECASE) if parts else None
+
+
+def words_match(text: str, words) -> re.Match | None:
+    rx = _words_regex(tuple(w.strip().lower() for w in words or ()))
+    return rx.search(text) if rx else None
+
+
+def domain_in(domain: str, domains) -> bool:
+    """Il dominio è uno della lista o un suo sottodominio ("x.it" vale anche per "mail.x.it").
+    Una voce che inizia con "." vale come finale (".edu" = tutte le università americane)."""
+    domain = domain.lower()
+    for d in domains or ():
+        d = d.strip().lower().lstrip("@")
+        if d and (domain == d or domain.endswith("." + d) or (d.startswith(".") and domain.endswith(d))):
+            return True
+    return False
+
+
+# Domini di caselle personali: valgono con le estensioni più comuni (gmail.com, libero.it, yahoo.co.uk...)
+_PERSONAL_TLDS = ("it", "com", "net", "org", "fr", "de", "es", "co.uk")
+
+
+def is_personal_address(address: str, settings: dict) -> bool:
+    name, _, tld = address.rpartition("@")[2].partition(".")
+    return tld in _PERSONAL_TLDS and name in {p.strip().lower() for p in settings.get("personal_domains") or ()}
 
 
 def old_ai_rule(mail: dict, category: str, reason: str, settings: dict) -> tuple[str, str]:
@@ -144,11 +172,11 @@ def old_ai_rule(mail: dict, category: str, reason: str, settings: dict) -> tuple
     if category != "importante" or not limit or days is None or days <= limit:
         return category, reason
     text = f"{mail.get('subject') or ''} {mail.get('snippet') or ''}"
-    if m := OLD_KEEP.search(text):
+    if words_match(text, settings.get("keep_words")):
         return category, reason
     address = _address(mail["sender"])
     years = days // 365
-    if (PERSONAL_DOMAINS.search(address) or PEOPLE_DOMAINS.search(address.split("@")[-1])) \
+    if (is_personal_address(address, settings) or domain_in(address.split("@")[-1], settings.get("people_domains"))) \
             and not AUTOMATED.search(address.split("@")[0]) and "(tramite " not in mail["sender"]:
         return "da_leggere", f"Mail di una persona di {years} anni fa: l'AI la riteneva importante, ma dopo tanto tempo è un dubbio (Da leggere)."
     return "spazzatura", f"Avviso di un servizio di {years} anni fa: allora era importante, oggi non serve più (Scartate)."
@@ -175,10 +203,7 @@ JOB_WORDS = re.compile(
     r"job interview|interview (invitation|invite|request|schedul|confirm)|invitation to (an )?interview|job offer|your application|application (received|status|update)|recruit)", re.IGNORECASE)
 
 
-# Foto e video mandati da persone (account privati, non aziende): sempre Importanti
-PERSONAL_DOMAINS = re.compile(
-    r"@(gmail|googlemail|libero|hotmail|outlook|live|msn|yahoo|icloud|me|mac|alice|tim|tin|tiscali|virgilio|"
-    r"fastwebnet|inwind|email|aruba|pec)\.(it|com|net|org|fr|de|es|co\.uk)$", re.IGNORECASE)
+# Foto e video mandati da persone (caselle personali, non aziende): sempre Importanti
 # Nome mittente da azienda anche su un indirizzo gmail ("David From Riffshop", "Team X")
 BUSINESS_NAME = re.compile(r"\b(from|at|team|staff|shop|store)\b", re.IGNORECASE)
 PHOTO_WORDS = re.compile(
@@ -186,11 +211,11 @@ PHOTO_WORDS = re.compile(
     r"\.zip\b|google foto|photos\.app\.goo\.gl|wetransfer|we\.tl)", re.IGNORECASE)
 
 
-def photo_rule(mail: dict) -> tuple[str, str] | None:
+def photo_rule(mail: dict, settings: dict) -> tuple[str, str] | None:
     """Foto o video da un account privato (gmail, libero, hotmail...): ricordi, vanno tenuti."""
     address = _address(mail["sender"])
     name = mail["sender"].split("<")[0] if "<" in mail["sender"] else ""
-    if (not PERSONAL_DOMAINS.search(address) or is_bulk(mail) or AUTOMATED.search(address.split("@")[0])
+    if (not is_personal_address(address, settings) or is_bulk(mail) or AUTOMATED.search(address.split("@")[0])
             or BUSINESS_NAME.search(name)):
         return None
     m = PHOTO_WORDS.search((mail["subject"] or "") + " " + (mail.get("snippet") or ""))
@@ -330,9 +355,7 @@ def shipping_rule(mail: dict, settings: dict) -> tuple[str, str] | None:
 # Viaggi: treni, voli, hotel. Servono fino a qualche giorno dopo il viaggio, poi no.
 TRAVEL_WORDS = re.compile(
     r"(viaggi|\bvol[oi]\b|flight|check-?in|carta d.imbarco|boarding|\btren[oi]\b|\btrain\b|"
-    r"conferma acquisto|italo informa|soggiorno)", re.IGNORECASE)
-TRAVEL_SENDERS = ("italotreno.it", "trenitalia.it", "trenitalia.com", "ita-airways.com", "itaspa.com",
-                  "ryanair.com", "easyjet.com", "flixbus.it", "flixbus.com", "itabus.it", "trenord.it")
+    r"conferma acquisto|soggiorno)", re.IGNORECASE)
 # Non sono avvisi di viaggio: rimborsi, indennizzi, punti, account, ricevute e fatture
 TRAVEL_KEEP = re.compile(r"(ricevut|fattur|receipt|invoice|rimbors|refund|indennizz|credit|punti|account|password|sicurezza|ordinat|ordine|order)",
                          re.IGNORECASE)
@@ -344,7 +367,7 @@ def travel_rule(mail: dict, settings: dict) -> tuple[str, str] | None:
     limit = int(settings.get("travel_expire_days", 14) or 0)
     subject = mail["subject"] or ""
     domain = _address(mail["sender"]).rpartition("@")[2]
-    from_carrier = any(domain == d or domain.endswith("." + d) for d in TRAVEL_SENDERS)
+    from_carrier = domain_in(domain, settings.get("travel_senders"))
     if limit <= 0 or not (from_carrier or TRAVEL_WORDS.search(subject)) or TRAVEL_KEEP.search(subject):
         return None
     try:
@@ -463,7 +486,7 @@ def sure_rule(mail: dict, settings: dict) -> tuple[str, str] | None:
     """Casi certi: non serve chiedere a nessun modello."""
     if hit := expiry_rule(mail, settings):  # una mail scaduta va in Scartate anche se il mittente è fisso
         return hit
-    if hit := photo_rule(mail):
+    if hit := photo_rule(mail, settings):
         return hit
     if hit := event_rule(mail, settings) or offer_rule(mail, settings):
         return hit

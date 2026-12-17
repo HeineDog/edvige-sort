@@ -342,7 +342,7 @@ def apply_sender_rules() -> int:
     for mail in db.list_emails(status="proposta"):
         if mail["source"] == "manuale":
             continue
-        hit = (expiry_rule(mail, settings) or photo_rule(mail) or event_rule(mail, settings) or offer_rule(mail, settings)
+        hit = (expiry_rule(mail, settings) or photo_rule(mail, settings) or event_rule(mail, settings) or offer_rule(mail, settings)
                or sender_rule(mail["sender"], settings) or login_rule(mail, settings) or job_rule(mail))
         if hit:
             hit = final_rules(mail, *hit, settings)
