@@ -63,6 +63,25 @@
   .settings .row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
   .settings .check { display: flex; flex-direction: row; gap: 8px; align-items: center; font-weight: 400; }
   .saved { color: #047857; font-size: 13px; }
+  .settings-page { display: grid; gap: 12px; max-width: 860px; }
+  details.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+  details.card > summary { cursor: pointer; padding: 13px 18px; font-weight: 650; font-size: 15px; list-style: none; display: flex; gap: 10px; align-items: baseline; }
+  details.card > summary::-webkit-details-marker { display: none; }
+  details.card > summary::after { content: "▸"; margin-left: auto; color: var(--muted); }
+  details.card[open] > summary::after { content: "▾"; }
+  details.card > summary small { font-weight: 400; color: var(--muted); font-size: 13px; }
+  details.card > .settings { border: none; padding: 0 18px 18px; max-width: none; }
+  .savebar { position: sticky; bottom: 0; z-index: 3; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; display: flex; gap: 8px; align-items: center; box-shadow: 0 -4px 14px rgba(0,0,0,.06); }
+  .cat-table { display: grid; gap: 8px; }
+  .cat-row, .cat-head { display: grid; grid-template-columns: 22px 10px 140px 190px 1fr; gap: 8px; align-items: center; }
+  .cat-head { font-size: 12px; color: var(--muted); }
+  .cat-row .dot { width: 10px; height: 10px; border-radius: 50%; }
+  .cat-row.off input[type=text], .cat-row.off textarea, .cat-row.off small { opacity: .45; }
+  .rules { display: grid; gap: 8px; }
+  .settings .check.rule { display: grid; grid-template-columns: 18px 1fr; align-items: baseline; }
+  .settings .check.rule input[type=number] { padding: 3px 6px; }
+  .settings .check.rule select { width: auto; padding: 3px 6px; }
+  .checks { display: flex; gap: 18px; flex-wrap: wrap; font-weight: 400; }
   .backlog { display: grid; gap: 6px; padding-top: 14px; border-top: 1px solid var(--line); }
   .backlog small { color: var(--muted); }
   .sender-row { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; display: grid; grid-template-columns: 1fr auto; gap: 8px 16px; align-items: center; }
@@ -119,6 +138,9 @@
     .mail .actions { grid-column: 1; grid-row: auto; flex-direction: row; flex-wrap: wrap; align-items: center; min-width: 0; }
     .mail .sender { max-width: 160px; }
     .settings .row { grid-template-columns: 1fr; }
+    .cat-row { grid-template-columns: 22px 10px 1fr; }
+    .cat-row > :nth-child(n+4) { grid-column: 1 / -1; }
+    .cat-head { display: none; }
     .toolbar { flex-wrap: wrap; }
   }
 </style>
@@ -139,7 +161,16 @@
 </main>
 
 <script>
-const LABELS = { importante: "Importanti", lavoro: "Lavoro", pagamenti: "Pagamenti", pagamenti_plus: "Pagamenti Plus", da_leggere: "Da leggere", newsletter: "Newsletter", conversazioni: "Conversazioni", spazzatura: "Scartate", da_rivedere: "Da rivedere" };
+let LABELS = { importante: "Importanti", lavoro: "Lavoro", pagamenti: "Pagamenti", pagamenti_plus: "Pagamenti Plus", da_leggere: "Da leggere", newsletter: "Newsletter", conversazioni: "Conversazioni", spazzatura: "Scartate", da_rivedere: "Da rivedere" };
+// Nomi e categorie accese arrivano dalle impostazioni (si possono cambiare)
+let ENABLED = new Set(Object.keys(LABELS));
+function applyCats(cats) {
+  if (!cats) return;
+  for (const [k, c] of Object.entries(cats)) { if (typeof c === "object") LABELS[k] = c.name; }
+  ENABLED = new Set(Object.entries(cats).filter(([, c]) => typeof c !== "object" || c.enabled).map(([k]) => k));
+}
+// Le categorie che si possono scegliere: le accese
+const pickable = () => Object.keys(LABELS).filter((k) => k !== "da_rivedere" && ENABLED.has(k));
 const PAGE = 150;  // con migliaia di mail ne mostriamo un po' per volta
 const state = { view: "importante", summary: null, openSenders: new Set(), picked: new Set(),
   filters: { q: "", exclude: [], ...JSON.parse(localStorage.getItem("edvige.filters") || '{"since":"","until":"","unread":""}') } };
@@ -183,7 +214,7 @@ function filterBar() {
         el("option", { value: v, selected: (f.state || "") === v }, t))),
     // Escludi categorie: "tutte TRANNE queste"
     el("div", { class: "exclude" }, el("b", {}, "Nascondi:"),
-      Object.keys(LABELS).filter((k) => k !== "da_rivedere").map((k) => {
+      pickable().map((k) => {
         const off = f.exclude.includes(k);
         return el("button", { class: "catbtn" + (off ? " off" : ""), style: `--c:${color(k)}`,
           title: off ? `Mostra di nuovo ${LABELS[k]}` : `Nascondi ${LABELS[k]} da elenchi, mittenti e “Applica tutte”`,
@@ -232,6 +263,7 @@ function fmtDate(iso) {
 // ---------- navigazione ----------
 async function renderNav() {
   state.summary = await api("/api/summary?" + qs());
+  applyCats(state.summary.categories);
   $("#demoBadge").hidden = !state.summary.demo;
   const counts = state.summary.counts;
   const nav = $("#nav");
@@ -239,7 +271,7 @@ async function renderNav() {
   for (const cat of Object.keys(LABELS)) {
     const c = counts[cat] || {};
     const pending = c.proposta || 0, total = pending + (c.applicata || 0);
-    if (cat === "da_rivedere" && !total) continue;
+    if ((cat === "da_rivedere" || !ENABLED.has(cat)) && !total) continue;
     nav.append(el("button", { class: state.view === cat ? "active" : "", onclick: () => go(cat) },
       el("span", {}, el("span", { class: "dot", style: `background:${color(cat)}` }), LABELS[cat]),
       el("span", { class: "count", title: "da applicare / totale" }, pending ? `${pending} / ${total}` : String(total))));
@@ -284,7 +316,7 @@ async function renderSenders() {
   const catFilter = el("div", { class: "catbtns", style: "margin-bottom:12px" },
     el("span", { class: "hint", style: "align-self:center;margin-right:4px" }, "Mostra i mittenti con mail in:"),
     catChip("", "Tutte le categorie"),
-    Object.keys(LABELS).filter((k) => k !== "da_rivedere").map((k) =>
+    pickable().map((k) =>
       catChip(k, LABELS[k], (counts[k]?.proposta || 0) + (counts[k]?.applicata || 0))));
   const help = el("p", { class: "hint", style: "margin:0 0 12px" },
     "Clicca sul nome di un mittente per vedere e aprire le sue mail. " +
@@ -295,7 +327,7 @@ async function renderSenders() {
   for (const s of senders.slice(0, limit)) {
     const dist = Object.entries(s.categories).sort((a, b) => b[1] - a[1]).map(([cat, n]) =>
       el("span", { class: "pill", style: `background:${color(cat)}` }, `${LABELS[cat] || cat} ${n}`));
-    const buttons = Object.keys(LABELS).filter((k) => k !== "da_rivedere").map((k) =>
+    const buttons = pickable().map((k) =>
       el("button", { class: "catbtn" + (s.rule === k ? " chosen" : ""), style: `--c:${color(k)}`,
                      title: `Tutte le mail di ${s.address} in ${LABELS[k]}`,
                      onclick: async () => { await api("/api/senders", { method: "POST", body: JSON.stringify({ address: s.address, category: k }) }); render(); } },
@@ -336,7 +368,7 @@ function senderBar(s, ms, shown) {
     await api("/api/emails/category", { method: "POST", body: JSON.stringify({ ids: [...picked], category: move.value }) });
     picked.clear(); render();
   } }, el("option", { value: "", selected: true, disabled: true }, "Sposta selezionate in…"),
-    Object.keys(LABELS).filter((k) => k !== "da_rivedere").map((k) => el("option", { value: k }, LABELS[k])));
+    pickable().map((k) => el("option", { value: k }, LABELS[k])));
   const pending = ms.filter((m) => m.status === "proposta" && m.category !== "da_rivedere");
   const byCat = {};
   pending.forEach((m) => (byCat[m.category] = (byCat[m.category] || 0) + 1));
@@ -370,7 +402,7 @@ function pickBar(shown) {
     await api("/api/emails/category", { method: "POST", body: JSON.stringify({ ids: [...picked], category: move.value }) });
     picked.clear(); render();
   } }, el("option", { value: "", selected: true, disabled: true }, "Sposta selezionate in…"),
-    Object.keys(LABELS).filter((k) => k !== "da_rivedere").map((k) => el("option", { value: k }, LABELS[k])));
+    pickable().map((k) => el("option", { value: k }, LABELS[k])));
   applyBtn.onclick = async () => {
     if (!confirm(`Applico in Gmail le etichette alle ${picked.size} mail selezionate (ognuna con la sua categoria)?`)) return;
     applyBtn.disabled = true;
@@ -414,7 +446,7 @@ function mailCard(m, selected = null) {
     pill.textContent = LABELS[m.category]; pill.style.background = color(m.category);
     renderNav();
   } },
-    Object.keys(LABELS).filter((k) => k !== "da_rivedere").map((k) => el("option", { value: k, selected: k === m.category }, LABELS[k])));
+    [...new Set([...pickable(), m.category])].filter((k) => LABELS[k]).map((k) => el("option", { value: k, selected: k === m.category }, LABELS[k])));
   if (m.category === "da_rivedere") select.prepend(el("option", { value: "", selected: true, disabled: true }, "Scegli…"));
   // Spuntarla memorizza subito il mittente nella categoria scelta (e sistema le altre sue mail in elenco)
   const remember = el("input", { type: "checkbox",
@@ -470,7 +502,7 @@ function cleanupSection(s, inputs) {
   const days = s.cleanup_days || {};
   const status = el("small", {}, "Controllo…");
   const preview = el("small", {});
-  const rows = Object.keys(LABELS).filter((k) => k !== "da_rivedere").map((k) => {
+  const rows = pickable().map((k) => {
     inputs[k] = el("input", { type: "number", min: 0, placeholder: "mai", value: days[k] || "", style: "width:80px" });
     return el("label", { class: "check" }, el("span", { style: "min-width:100px" }, LABELS[k]), "dopo", inputs[k], "giorni");
   });
@@ -498,8 +530,7 @@ function cleanupSection(s, inputs) {
     preview.textContent = "Oggi, con le regole salvate → " + show(p.preview);
   }
   load().catch((e) => (status.textContent = "Errore: " + e.message));
-  return el("div", { class: "backlog" },
-    el("b", {}, "Pulizia automatica"),
+  return el("div", { style: "display:grid;gap:8px" },
     el("small", {}, `Ogni giorno: le mail scadute (accessi e codici dopo ${s.login_expire_days || 7} giorni, e le tue regole a scadenza) passano in Scartate; ` +
       "poi le mail etichettate da Edvige più vecchie di N giorni (data di arrivo) vanno nel Cestino di Gmail. " +
       "Gmail le elimina da solo dopo 30 giorni nel Cestino: fino ad allora si recuperano. Le mail con la stella non si toccano mai. Vuoto = mai."),
@@ -634,20 +665,31 @@ $("#syncBtn").addEventListener("click", startSync);
 $("#stopBtn").addEventListener("click", async () => { $("#stopBtn").disabled = true; await api("/api/sync/stop", { method: "POST" }); setTimeout(() => ($("#stopBtn").disabled = false), 3000); });
 
 // ---------- impostazioni ----------
+// Sezioni richiudibili; quelle aperte restano aperte tra un salvataggio e l'altro
+const openSections = new Set(JSON.parse(localStorage.getItem("edvige.openSections") || '["smista"]'));
+function section(id, title, hint, ...body) {
+  const d = el("details", { class: "card", open: openSections.has(id) },
+    el("summary", {}, title, hint ? el("small", {}, hint) : null),
+    el("div", { class: "settings" }, body));
+  d.addEventListener("toggle", () => {
+    d.open ? openSections.add(id) : openSections.delete(id);
+    localStorage.setItem("edvige.openSections", JSON.stringify([...openSections]));
+  });
+  return d;
+}
+const num = (value, attrs = {}) => el("input", { type: "number", min: 0, value, style: "width:70px", ...attrs });
+const linesBox = (arr, attrs = {}) => el("textarea", { value: (arr || []).join("\n"), placeholder: "uno per riga", ...attrs });
+const splitLines = (t) => t.split("\n").map((x) => x.trim()).filter(Boolean);
+
 async function renderSettings() {
   const s = state.settings = await api("/api/settings");
+  applyCats(s._categories);
   const f = {};
   const field = (key, label, hint, input) => { f[key] = input; return el("label", {}, label, hint ? el("small", {}, hint) : null, input); };
-  const lines = (arr) => arr.join("\n");
   const saved = el("span", { class: "saved" });
   const cleanupInputs = {};
 
-  const archiveBoxes = Object.keys(LABELS).filter((k) => k !== "da_rivedere").map((k) =>
-    el("label", { class: "check" }, el("input", { type: "checkbox", value: k, checked: s.archive_categories.includes(k) }), LABELS[k]));
-
-  const readBoxes = Object.keys(LABELS).filter((k) => k !== "da_rivedere").map((k) =>
-    el("label", { class: "check" }, el("input", { type: "checkbox", value: k, checked: (s.read_categories || []).includes(k) }), LABELS[k]));
-
+  // --- Chi smista ---
   const PROVIDERS = {
     regole: "Solo regole: gratis, nessuna installazione",
     ollama: "AI sul tuo PC (Ollama): gratis, serve Ollama installato",
@@ -661,92 +703,164 @@ async function renderSettings() {
     field("model", "Modello Claude", "claude-opus-5-5 (migliore) o claude-haiku-5-5 (molto più economico)", el("input", { type: "text", value: s.model })),
     field("effort", "Impegno", "Più alto = più accurato ma più lento e costoso",
       el("select", {}, ["low", "medium", "high"].map((v) => el("option", { value: v, selected: v === s.effort }, v)))));
-  const rulesField = field("rules", "Le tue regole, in parole tue", "Le legge il modello AI prima di ogni classificazione (non usate in modalità “solo regole”).",
-    el("textarea", { value: s.rules }));
-  // Regole a scadenza: "testo | giorni", una per riga. Valgono sempre, anche senza AI.
-  const expiryField = el("div", { style: "display:grid;gap:8px" }, field("expiry_rules", "Regole a scadenza",
-    "Una per riga: testo | giorni. Se l'oggetto contiene il testo (o l'indirizzo, se il testo ha una @; «@dominio.it» vale per tutto il dominio) e la mail è più vecchia, va in Scartate. " +
-    "Valgono sempre, senza AI, anche sulle mail già applicate (con la pulizia giornaliera). Es.: CardTrader Zero update | 30",
-    el("textarea", { value: (s.expiry_rules || []).map((r) => `${r.match} | ${r.days}`).join("\n"), placeholder: "testo | giorni", style: "min-height:70px" })),
-    el("div", { class: "check", style: "font-weight:400;font-size:13px;flex-wrap:wrap" }, "Avvisi con una data nell'oggetto (appuntamenti, eventi, prenotazioni, promemoria): in Scartate",
-      f.event_expire_days = el("input", { type: "number", min: 1, value: s.event_expire_days || 60, style: "width:70px" }), "giorni dopo quella data. Spedizioni e consegne:",
-      f.ship_expire_days = el("input", { type: "number", min: 0, value: s.ship_expire_days ?? 30, style: "width:60px" }), "giorni. Viaggi (treni, voli, hotel):",
-      f.travel_expire_days = el("input", { type: "number", min: 0, value: s.travel_expire_days ?? 14, style: "width:60px" }), "giorni dopo il viaggio. Accessi e codici:",
-      f.login_expire_days = el("input", { type: "number", min: 1, value: s.login_expire_days || 7, style: "width:60px" }), "giorni. Pagamenti sopra",
-      f.plus_threshold = el("input", { type: "number", min: 1, value: s.plus_threshold || 100, style: "width:80px" }), "€ vanno in Pagamenti Plus. Mail più vecchie di",
-      f.old_mail_years = el("input", { type: "number", min: 0, value: Math.round((s.old_mail_days ?? 730) / 365), style: "width:60px" }),
-      "anni: si tengono solo Importanti, Lavoro, Pagamenti Plus, Conversazioni e (nel dubbio) Da leggere, il resto in Scartate (0 = mai)."));
+  const rulesField = field("rules", "Le tue regole, in parole tue", "Le legge l'AI prima di ogni mail.", el("textarea", { value: s.rules }));
   function toggleProvider() {
     ollamaBox.hidden = providerSel.value !== "ollama";
     claudeBox.hidden = providerSel.value !== "claude";
     rulesField.hidden = providerSel.value === "regole";
   }
   toggleProvider();
+  f.provider = providerSel;
 
-  const senderBoxes = Object.keys(LABELS).filter((k) => !["da_rivedere", "pagamenti_plus", "conversazioni"].includes(k)).map((k) => {
-    const ta = el("textarea", { value: lines(s.sender_rules[k] || []), placeholder: "nessuno" });
+  // --- Categorie ---
+  const cats = s._categories, required = s._required || [], manual = s._manual_only || [];
+  const prefixOf = (label) => (label.includes("/") ? label.slice(0, label.lastIndexOf("/")) : "");
+  let prefix = prefixOf(cats.importante.label);
+  const catRows = Object.entries(cats).map(([k, c]) => {
+    const on = el("input", { type: "checkbox", class: "pick", checked: c.enabled, disabled: required.includes(k),
+      title: required.includes(k) ? "Sempre accesa" : "Accesa / spenta", onchange: () => row.classList.toggle("off", !on.checked) });
+    const name = el("input", { type: "text", value: c.name, title: "Nome in Edvige" });
+    const label = el("input", { type: "text", value: c.label, title: "Etichetta in Gmail" });
+    const desc = manual.includes(k)
+      ? el("small", {}, k === "pagamenti_plus" ? "La sceglie l'importo (vedi Regole automatiche), mai l'AI." : "La scegli solo tu, a mano: mai l'AI né le regole.")
+      : el("textarea", { value: c.description, title: "Cosa ci va: lo legge l'AI", style: "min-height:52px" });
+    const row = el("div", { class: "cat-row" + (c.enabled ? "" : " off") },
+      on, el("span", { class: "dot", style: `background:${color(k)}` }), name, label, desc);
+    return { k, on, name, label, desc };
+  });
+  const prefixInput = el("input", { type: "text", value: prefix, style: "width:160px", onchange: () => {
+    const next = prefixInput.value.trim().replace(/\/+$/, "");
+    for (const r of catRows) {
+      const rest = prefix && r.label.value.startsWith(prefix + "/") ? r.label.value.slice(prefix.length + 1) : r.label.value;
+      r.label.value = next ? `${next}/${rest}` : rest;
+    }
+    prefix = next;
+  } });
+
+  // --- Mittenti fissi ---
+  const senderBoxes = pickable().filter((k) => !manual.includes(k)).map((k) => {
+    const ta = el("textarea", { value: (s.sender_rules[k] || []).join("\n"), placeholder: "nessuno" });
     return [k, el("label", {}, el("span", {}, el("span", { class: "dot", style: `background:${color(k)}` }), LABELS[k]), ta), ta];
   });
 
-  const form = el("div", { class: "settings" },
-    field("provider", "Chi smista le mail", "Le liste di mittenti qui sotto e le categorie Promozioni/Social di Gmail valgono sempre, gratis.", providerSel),
-    ollamaBox, claudeBox, rulesField, expiryField,
-    el("div", {},
-      el("label", {}, "Mittenti fissi", el("small", {},
-        "Le mail di questi mittenti vanno sempre in quella categoria, senza chiedere all'AI. Uno per riga: indirizzo intero o un pezzo (es. @miabanca.it). " +
-        "Si riempiono anche spuntando “ricorda il mittente” su una mail.")),
+  // --- Regole automatiche ---
+  const auto = s.auto_rules || {};
+  const toggles = {};
+  const rule = (key, ...text) => {
+    toggles[key] = el("input", { type: "checkbox", checked: auto[key] !== false });
+    return el("label", { class: "check rule" }, toggles[key], el("span", {}, text));
+  };
+  const scart = LABELS.spazzatura;
+  f.currency = el("select", {}, [["EUR", "€"], ["USD", "$"], ["GBP", "£"], ["CHF", "CHF"]].map(([v, t]) =>
+    el("option", { value: v, selected: (s.currency || "EUR") === v }, t)));
+  const rulesList = el("div", { class: "rules" },
+    rule("foto", `Foto e video mandati da una persona → ${LABELS.importante}`),
+    rule("lavoro", `Colloqui, candidature, assunzioni (non gli annunci) → ${LABELS.lavoro}`),
+    rule("accessi", `Codici, accessi e verifiche → ${scart} dopo `, f.login_expire_days = num(s.login_expire_days || 7, { min: 1 }), " giorni"),
+    rule("spedizioni", `Spedizioni e consegne → ${scart} dopo `, f.ship_expire_days = num(s.ship_expire_days ?? 30), " giorni"),
+    rule("viaggi", `Treni, voli e bus → ${scart} `, f.travel_expire_days = num(s.travel_expire_days ?? 14), " giorni dopo il viaggio"),
+    rule("eventi", `Appuntamenti, eventi, promemoria con una data → ${scart} `, f.event_expire_days = num(s.event_expire_days || 60, { min: 1 }), " giorni dopo quella data"),
+    rule("offerte", `Offerte con la data di fine già passata → ${scart}`),
+    rule("schede_gmail", `Schede Promozioni e Social di Gmail → ${scart}`),
+    rule("plus", "Pagamenti sopra ", f.plus_threshold = num(s.plus_threshold || 100, { min: 1, style: "width:80px" }), " ", f.currency, ` → ${LABELS.pagamenti_plus}`),
+    rule("mail_vecchie", "Mail più vecchie di ", f.old_mail_years = num(Math.round((s.old_mail_days ?? 730) / 365) || 2, { min: 1, style: "width:55px" }),
+      ` anni: si tengono ${LABELS.importante}, ${LABELS.lavoro}, ${LABELS.pagamenti_plus}, ${LABELS.conversazioni} e (nel dubbio) ${LABELS.da_leggere}; il resto in ${scart}`));
+  const expiryField = field("expiry_rules", "Le tue regole a scadenza",
+    `Una per riga: testo | giorni. Se l'oggetto contiene il testo (o l'indirizzo, se c'è una @; «@dominio.it» vale per tutto il dominio) e la mail è più vecchia, va in ${scart}. Es.: Aggiornamento ordine | 30`,
+    el("textarea", { value: (s.expiry_rules || []).map((r) => `${r.match} | ${r.days}`).join("\n"), placeholder: "testo | giorni", style: "min-height:70px" }));
+
+  // --- Elenchi ---
+  const lists = el("div", { class: "row" },
+    field("personal_domains", "Posta personale", "Chi scrive da questi servizi è una persona (gmail, outlook…). Basta il nome: vale per .it, .com, ecc.", linesBox(s.personal_domains)),
+    field("people_domains", "Domini di persone", "Scuole, università, aziende: chi scrive da qui è una persona. Es.: miauniversita.it, .edu", linesBox(s.people_domains)),
+    field("keep_words", "Parole da non buttare", `Nelle mail vecchie, chi le ha nell'oggetto o nel testo resta in ${LABELS.importante}.`, linesBox(s.keep_words)),
+    field("travel_senders", "Mittenti di viaggi", "Compagnie di treni, voli e bus (per la regola dei viaggi).", linesBox(s.travel_senders)));
+
+  // --- Quando applichi ---
+  const boxes = (key) => pickable().map((k) =>
+    el("label", { class: "check" }, el("input", { type: "checkbox", value: k, checked: (s[key] || []).includes(k) }), LABELS[k]));
+  const archiveBoxes = boxes("archive_categories"), readBoxes = boxes("read_categories");
+  const checked = (list) => list.map((b) => b.querySelector("input")).filter((i) => i.checked).map((i) => i.value);
+
+  const page = el("div", { class: "settings-page" },
+    section("smista", "Chi smista le mail", "regole, AI sul PC o Claude",
+      field("provider_", "Modalità", "Mittenti fissi e regole automatiche valgono sempre, gratis.", providerSel), ollamaBox, claudeBox, rulesField),
+    section("categorie", "Categorie", "accendile, rinominale, spiega all'AI cosa ci va",
+      el("small", {}, `Una categoria spenta non compare e le sue mail vanno in quella più vicina. ${LABELS.importante} e ${LABELS.spazzatura} sono sempre accese. ` +
+        "Se cambi un'etichetta, al salvataggio la rinomino anche in Gmail (le mail la seguono)."),
+      el("label", { class: "check" }, "Cartella delle etichette in Gmail:", prefixInput),
+      el("div", { class: "cat-head" }, el("span"), el("span"), el("span", {}, "Nome"), el("span", {}, "Etichetta Gmail"), el("span", {}, "Cosa ci va (lo legge l'AI)")),
+      el("div", { class: "cat-table" }, catRows.map((r) => r.on.closest(".cat-row")))),
+    section("mittenti", "Mittenti fissi", "sempre nella stessa categoria",
+      el("small", {}, "Uno per riga: indirizzo intero o un pezzo (es. @miabanca.it); * vale per qualsiasi testo. Si riempiono anche spuntando “ricorda il mittente” su una mail."),
       el("div", { class: "senders" }, senderBoxes.map(([, box]) => box))),
-    el("div", { class: "row" },
-      field("query", "Quali mail controllare", "Ricerca Gmail. Edvige aggiunge da sola: senza etichetta Edvige, e il periodo scelto nei filtri", el("input", { type: "text", value: s.query })),
-      field("max_per_sync", "Massimo mail per controllo", null, el("input", { type: "number", min: 1, max: 500, value: s.max_per_sync }))),
-    el("label", {}, "Quando applichi, archivia anche queste categorie", el("small", {}, "Archiviare toglie la mail dalla Posta in arrivo; non la cancella."),
-      el("div", { style: "display:flex;gap:18px;flex-wrap:wrap" }, archiveBoxes), archiveOldButton()),
-    el("label", {}, "Quando applichi, segna come lette queste categorie", el("small", {}, "Togli la spunta dove vuoi che restino in grassetto in Gmail, per esempio Importanti."),
-      el("div", { style: "display:flex;gap:18px;flex-wrap:wrap" }, readBoxes)),
-    cleanupSection(s, cleanupInputs),
-    el("label", { class: "check" }, f.auto_apply = el("input", { type: "checkbox", checked: s.auto_apply }),
-      "Applica in automatico dopo ogni controllo (sconsigliato finché non ti fidi delle classificazioni)"),
-    el("div", {}, el("button", { class: "primary", onclick: save }, "Salva"), " ",
-      el("button", { onclick: async () => { await save(); await api("/api/sync", { method: "POST", body: JSON.stringify({ reclassify: true }) }); pollSync(); },
-                     title: "Rifà le proposte non ancora applicate con le impostazioni attuali (le tue correzioni manuali restano)" },
-        "Salva e riclassifica"), " ", saved),
-    el("div", { class: "backlog" },
-      el("b", {}, "Arretrato"),
-      el("small", {}, "Legge TUTTE le mail non lette della Posta in arrivo e le smista con le sole regole (veloce: circa 20–30 minuti per 3.000 mail). " +
-        "Non cambia niente in Gmail finché non premi “Applica”. Poi sistema i mittenti più frequenti dalla vista “Per mittente” e, se vuoi, usa “Salva e riclassifica” per far ripassare l'AI su quello che resta."),
-      el("div", {}, el("button", { onclick: async () => {
-        if (!confirm("Avvio lo smaltimento dell'arretrato? Può durare una mezz'ora; puoi continuare a usare il PC.")) return;
-        await api("/api/sync", { method: "POST", body: JSON.stringify({ mode: "arretrato" }) }); pollSync();
-      } }, "Smaltisci l'arretrato (tutte le non lette)"))));
+    section("regole", "Regole automatiche", "senza AI, gratis: spegni quelle che non vuoi", rulesList, expiryField),
+    section("elenchi", "Elenchi usati dalle regole", "posta personale, parole da tenere, viaggi", lists),
+    section("applica", "Quando applichi", "archiviare, segnare come lette",
+      el("label", {}, "Archivia anche (toglie da Posta in arrivo, non cancella)", el("div", { class: "checks" }, archiveBoxes), archiveOldButton()),
+      el("label", {}, "Segna come lette", el("small", {}, `Togli la spunta dove vuoi che restino in grassetto in Gmail, per esempio ${LABELS.importante}.`), el("div", { class: "checks" }, readBoxes)),
+      el("label", { class: "check" }, f.auto_apply = el("input", { type: "checkbox", checked: s.auto_apply }),
+        "Applica in automatico dopo ogni controllo (sconsigliato finché non ti fidi delle classificazioni)")),
+    section("pulizia", "Pulizia automatica", "Cestino dopo N giorni", cleanupSection(s, cleanupInputs),
+      field("protect_words", "Parole protette", "Le mail con una di queste parole nell'oggetto non vanno mai nel Cestino da sole (tranne quelle che hai scartato tu, a mano).",
+        linesBox(s.protect_words, { style: "min-height:80px" }))),
+    section("avanzate", "Avanzate", "ricerca Gmail, arretrato",
+      el("div", { class: "row" },
+        field("query", "Quali mail controllare", "Ricerca Gmail. Edvige aggiunge da sola: senza etichetta Edvige, e il periodo scelto nei filtri", el("input", { type: "text", value: s.query })),
+        field("max_per_sync", "Massimo mail per controllo", null, el("input", { type: "number", min: 1, max: 500, value: s.max_per_sync }))),
+      el("div", { style: "display:grid;gap:6px" },
+        el("b", {}, "Arretrato"),
+        el("small", {}, "Legge TUTTE le mail non lette della Posta in arrivo e le smista con le sole regole (circa 20–30 minuti per 3.000 mail). " +
+          "Non cambia niente in Gmail finché non premi “Applica”."),
+        el("div", {}, el("button", { onclick: async () => {
+          if (!confirm("Avvio lo smaltimento dell'arretrato? Può durare una mezz'ora; puoi continuare a usare il PC.")) return;
+          await api("/api/sync", { method: "POST", body: JSON.stringify({ mode: "arretrato" }) }); pollSync();
+        } }, "Smaltisci l'arretrato (tutte le non lette)")))),
+    el("div", { class: "savebar" },
+      el("button", { class: "primary", onclick: save }, "Salva"),
+      el("button", { onclick: async () => { if (await save()) { await api("/api/sync", { method: "POST", body: JSON.stringify({ reclassify: true }) }); pollSync(); } },
+                     title: "Rifà le proposte non ancora applicate con le impostazioni attuali (le tue correzioni manuali restano)" }, "Salva e riclassifica"),
+      saved));
 
   async function save() {
-    const split = (t) => t.split("\n").map((x) => x.trim()).filter(Boolean);
-    await api("/api/settings", { method: "POST", body: JSON.stringify({
-      rules: f.rules.value,
+    const renames = catRows.filter((r) => r.label.value.trim() && r.label.value.trim() !== cats[r.k].label)
+      .map((r) => `${cats[r.k].label} → ${r.label.value.trim()}`);
+    if (renames.length && !confirm(`Rinomino anche in Gmail queste etichette?\n\n${renames.join("\n")}\n\nLe mail restano dove sono, cambia solo il nome.`)) return false;
+    const r = await api("/api/settings", { method: "POST", body: JSON.stringify({
+      rules: f.rules.value, provider: providerSel.value, ollama_model: f.ollama_model.value.trim(), model: f.model.value.trim(), effort: f.effort.value,
+      categories: Object.fromEntries(catRows.map((r) => [r.k, { enabled: r.on.checked, name: r.name.value.trim(), label: r.label.value.trim(),
+        ...(r.desc.tagName === "TEXTAREA" ? { description: r.desc.value.trim() } : {}) }])),
+      sender_rules: Object.fromEntries(senderBoxes.map(([k, , ta]) => [k, splitLines(ta.value)])),
+      auto_rules: Object.fromEntries(Object.entries(toggles).map(([k, i]) => [k, i.checked])),
       event_expire_days: parseInt(f.event_expire_days.value) || 60,
       login_expire_days: parseInt(f.login_expire_days.value) || 7,
       ship_expire_days: parseInt(f.ship_expire_days.value) || 0,
       travel_expire_days: parseInt(f.travel_expire_days.value) || 0,
-      plus_threshold: parseFloat(f.plus_threshold.value) || 100,
-      old_mail_days: (parseInt(f.old_mail_years.value) || 0) * 365,
+      plus_threshold: parseFloat(f.plus_threshold.value) || 100, currency: f.currency.value,
+      old_mail_days: (parseInt(f.old_mail_years.value) || 2) * 365,
       expiry_rules: f.expiry_rules.value.split("\n").map((l) => l.split("|")).filter((p) => p.length === 2 && p[0].trim() && parseInt(p[1]) > 0)
         .map(([m, d]) => ({ match: m.trim(), days: parseInt(d) })),
-      sender_rules: Object.fromEntries(senderBoxes.map(([k, , ta]) => [k, split(ta.value)])),
-      query: f.query.value, max_per_sync: parseInt(f.max_per_sync.value, 10) || 30, model: f.model.value.trim(),
-      provider: f.provider.value, ollama_model: f.ollama_model.value.trim(),
-      effort: f.effort.value, auto_apply: f.auto_apply.checked,
-      archive_categories: archiveBoxes.map((b) => b.querySelector("input")).filter((i) => i.checked).map((i) => i.value),
-      read_categories: readBoxes.map((b) => b.querySelector("input")).filter((i) => i.checked).map((i) => i.value),
+      personal_domains: splitLines(f.personal_domains.value).map((x) => x.toLowerCase()),
+      people_domains: splitLines(f.people_domains.value).map((x) => x.toLowerCase()),
+      keep_words: splitLines(f.keep_words.value), travel_senders: splitLines(f.travel_senders.value).map((x) => x.toLowerCase()),
+      archive_categories: checked(archiveBoxes), read_categories: checked(readBoxes), auto_apply: f.auto_apply.checked,
       cleanup_days: Object.fromEntries(Object.entries(cleanupInputs).map(([k, i]) => [k, parseInt(i.value) || 0]).filter(([, d]) => d > 0)),
+      protect_words: splitLines(f.protect_words.value),
+      query: f.query.value, max_per_sync: parseInt(f.max_per_sync.value, 10) || 30,
     }) });
-    saved.textContent = "Salvato ✓";
-    setTimeout(() => (saved.textContent = ""), 2000);
+    const errors = (r._renamed || []).filter((x) => x.includes("errore"));
+    if (errors.length) alert("Etichette non rinominate in Gmail:\n" + errors.join("\n"));
+    saved.textContent = "Salvato ✓" + (r._updated ? ` · ${r._updated} proposte aggiornate` : "");
+    setTimeout(() => (saved.textContent = ""), 3000);
+    renderNav();
+    if (renames.length) renderSettings();
+    return true;
   }
 
-  $("#content").replaceChildren(el("div", { class: "toolbar" }, el("h2", {}, "Impostazioni e regole")), form);
+  $("#content").replaceChildren(el("div", { class: "toolbar" }, el("h2", {}, "Impostazioni e regole")), page);
 }
 
-api("/api/settings").then((s) => (state.settings = s)).finally(render);
+api("/api/settings").then((s) => { state.settings = s; applyCats(s._categories); }).finally(render);
 api("/api/sync").then((s) => s.running && pollSync());
 </script>
 </body>
