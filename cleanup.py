@@ -12,7 +12,7 @@ import sys
 import traceback
 from datetime import datetime
 
-from config import CATEGORIES, DATA_DIR, load_settings
+from config import CATEGORIES, DATA_DIR, all_labels, label_of, load_settings
 
 LOG_PATH = DATA_DIR / "cleanup_log.json"
 
@@ -41,7 +41,7 @@ def plan(gmail, settings) -> dict:
     for cat, days in (settings.get("cleanup_days") or {}).items():
         if cat not in CATEGORIES or not days:
             continue
-        query = f"label:{search_label(CATEGORIES[cat][0])} older_than:{int(days)}d -is:starred -in:trash"
+        query = f"label:{search_label(label_of(settings, cat))} older_than:{int(days)}d -is:starred -in:trash"
         ids = gmail.list_ids(query, 100000)
         protect = protect_query(settings)
         protected = set(gmail.list_ids(f"{query} {protect}", 100000)) if ids and protect else set()
@@ -71,9 +71,9 @@ def expire_logins(gmail, settings, dry_run: bool = False) -> dict:
             db.save_classification(mail_id, "spazzatura", reason, "regola")
         if applied:
             ids = [i for i, _ in applied]
-            gmail.apply_batch(ids, CATEGORIES["spazzatura"][0],
+            gmail.apply_batch(ids, label_of(settings, "spazzatura"),
                               archive="spazzatura" in settings["archive_categories"],
-                              mark_read="spazzatura" in settings["read_categories"])
+                              mark_read="spazzatura" in settings["read_categories"], others=all_labels(settings))
             db.mark_applied_many(ids, read="spazzatura" in settings["read_categories"])
     return {"found": len(pending) + len(applied), "in_gmail": len(applied)}
 
@@ -111,10 +111,11 @@ if __name__ == "__main__":
         res = {"when": datetime.now().isoformat(timespec="seconds"), "dry_run": False, "categories": {}, "error": str(e)}
         LOG_PATH.write_text(json.dumps([res] + load_log()[:59], indent=2, ensure_ascii=False), encoding="utf-8")
         print("Errore:", e); sys.exit(1)
-    res = run(client, load_settings(), dry_run="--prova" in sys.argv)
+    settings = load_settings()
+    res = run(client, settings, dry_run="--prova" in sys.argv)
     for cat, r in res["categories"].items():
         verb = "andrebbero" if res["dry_run"] else "spostate"
-        print(f"{CATEGORIES[cat][0]} (più vecchie di {r['days']} giorni): {r['found']} trovate, "
+        print(f"{label_of(settings, cat)} (più vecchie di {r['days']} giorni): {r['found']} trovate, "
               f"{r['found'] if res['dry_run'] else r['trashed']} {verb} nel Cestino")
     if "expired_logins" in res:
         e = res["expired_logins"]

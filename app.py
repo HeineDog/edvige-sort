@@ -14,8 +14,8 @@ from flask import Flask, jsonify, request, send_from_directory
 
 import config
 import db
-from classifier import CATEGORY_NAMES, Classifier, final_rules, plus_rule, event_rule, offer_rule, expiry_rule, login_rule, sender_rule, job_rule, photo_rule, old_ai_rule
-from config import BASE_DIR, CATEGORIES, load_settings, save_settings
+from classifier import Classifier, final_rules, plus_rule, event_rule, offer_rule, expiry_rule, login_rule, sender_rule, job_rule, photo_rule, old_ai_rule
+from config import BASE_DIR, CATEGORIES, all_labels, categories, label_of, load_settings, name_of, save_settings
 
 DEMO = "--demo" in sys.argv
 if DEMO:
@@ -25,6 +25,7 @@ if DEMO:
     config.SETTINGS_PATH = config.DATA_DIR / "demo_settings.json"
 
 app = Flask(__name__, static_folder=str(BASE_DIR / "static"))
+app.json.sort_keys = False  # le categorie restano nel loro ordine
 
 _gmail = None
 sync_state = {"running": False, "done": 0, "total": 0, "error": None, "message": "", "eta": ""}
@@ -52,9 +53,10 @@ def apply_one(mail_id: str):
     if not mail or mail["category"] not in CATEGORIES:
         return False
     settings = load_settings()
-    label, _ = CATEGORIES[mail["category"]]
+    label = label_of(settings, mail["category"])
     read = mail["category"] in settings["read_categories"]
-    gmail().apply(mail_id, label, archive=mail["category"] in settings["archive_categories"], mark_read=read)
+    gmail().apply(mail_id, label, archive=mail["category"] in settings["archive_categories"], mark_read=read,
+                  others=all_labels(settings))
     db.mark_applied_many([mail_id], read=read)
     return True
 
@@ -189,7 +191,7 @@ def new_mail_query(settings: dict, opts: dict) -> str:
     da Edvige, ristretta al periodo scelto nei filtri."""
     from datetime import date, timedelta
     from cleanup import search_label
-    q = settings["query"] + " " + " ".join(f"-label:{search_label(l)}" for l, _ in CATEGORIES.values())
+    q = settings["query"] + " " + " ".join(f"-label:{search_label(l)}" for l in all_labels(settings))
     if opts.get("since"):
         q += " after:" + opts["since"].replace("-", "/")
     if opts.get("until"):  # "before" in Gmail esclude il giorno: si aggiunge un giorno
@@ -295,7 +297,7 @@ def summary():
     return jsonify({
         "demo": DEMO,
         "counts": db.counts(**filters_from(request.args)),
-        "categories": {k: v[0] for k, v in CATEGORIES.items()},
+        "categories": categories(load_settings()),
     })
 
 
@@ -378,7 +380,8 @@ def apply_many():
     settings = load_settings()
     applied, errors = 0, []
     # A blocchi: una richiesta a Gmail ogni 1000 mail della stessa categoria
-    for cat, (label, _) in CATEGORIES.items():
+    for cat, c in categories(settings).items():
+        label = c["label"]
         if category and cat != category:
             continue
         ids = [m["id"] for m in db.list_emails(cat, "proposta", **filters)
@@ -387,7 +390,8 @@ def apply_many():
             continue
         try:
             read = cat in settings["read_categories"]
-            gmail().apply_batch(ids, label, archive=cat in settings["archive_categories"], mark_read=read)
+            gmail().apply_batch(ids, label, archive=cat in settings["archive_categories"], mark_read=read,
+                                others=all_labels(settings))
             db.mark_applied_many(ids, read=read)
             applied += len(ids)
         except Exception as e:
@@ -429,7 +433,7 @@ def set_sender():
         rules[cat] = [p for p in rules[cat] if p != address]
     rules[category].append(address)
     save_settings({"sender_rules": rules})
-    reason = f"Mittente nella tua lista “{CATEGORY_NAMES[category]}” ({address})."
+    reason = f"Mittente nella tua lista “{name_of(settings, category)}” ({address})."
     moved = 0
     for m in db.list_emails(status="proposta"):
         if _address(m["sender"]) == address:
@@ -457,7 +461,7 @@ def cleanup_task_active() -> bool:
 def inbox_labelled(settings) -> dict:
     """Mail con un'etichetta Edvige da archiviare che sono ancora in Posta in arrivo."""
     from cleanup import search_label
-    return {cat: gmail().list_ids(f"label:{search_label(CATEGORIES[cat][0])} in:inbox", 100000)
+    return {cat: gmail().list_ids(f"label:{search_label(label_of(settings, cat))} in:inbox", 100000)
             for cat in settings["archive_categories"] if cat in CATEGORIES}
 
 
@@ -500,12 +504,27 @@ def cleanup_now():
 
 @app.get("/api/settings")
 def get_settings():
-    return jsonify(load_settings())
+    from config import MANUAL_ONLY, REQUIRED
+    s = load_settings()
+    # Per la pagina Impostazioni: le categorie già complete, e quali non si possono spegnere o dare all'AI
+    s["_categories"], s["_required"], s["_manual_only"] = categories(s), list(REQUIRED), list(MANUAL_ONLY)
+    return jsonify(s)
 
 
 @app.post("/api/settings")
 def set_settings():
+    before = {k: c["label"] for k, c in categories(load_settings()).items()}
     settings = save_settings(request.get_json(force=True))
+    # Etichetta di una categoria cambiata: la si rinomina anche in Gmail, così le mail la seguono
+    renamed = []
+    for key, c in categories(settings).items():
+        if before.get(key) and c["label"] != before[key] and not DEMO:
+            try:
+                if gmail().rename_label(before[key], c["label"]):
+                    renamed.append(f"{before[key]} → {c['label']}")
+            except Exception as e:
+                renamed.append(f"{before[key]}: errore ({e})")
+    settings["_renamed"] = renamed
     settings["_updated"] = apply_sender_rules()  # quante proposte sono cambiate grazie alle liste
     return jsonify(settings)
 

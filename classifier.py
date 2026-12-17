@@ -16,18 +16,24 @@ from fnmatch import fnmatch
 import urllib.error
 import urllib.request
 
-from config import CATEGORIES, MANUAL_ONLY
+from config import CATEGORIES, MANUAL_ONLY, categories, name_of, resolve
 
-SCHEMA = {
+def ai_categories(settings: dict) -> list[str]:
+    """Le categorie che l'AI può scegliere: accese e non riservate a importo o scelta manuale."""
+    return [k for k, c in categories(settings).items() if c["enabled"] and k not in MANUAL_ONLY]
+
+
+def schema(settings: dict) -> dict:
+    return {
     "type": "object",
     "properties": {
-        "category": {"type": "string", "enum": [k for k in CATEGORIES if k not in MANUAL_ONLY]},
+        "category": {"type": "string", "enum": ai_categories(settings)},
         # maxLength: il modello locale tende a scrivere motivi lunghissimi; così deve chiudere la frase
         "reason": {"type": "string", "maxLength": 220, "description": "Una frase breve in italiano che spiega la scelta."},
     },
     "required": ["category", "reason"],
     "additionalProperties": False,
-}
+    }
 
 # Parole (cercate nell'OGGETTO) che indicano qualcosa da non perdere.
 # Volutamente strette: "pagamento" o "verifica" da sole compaiono anche in ricevute e pubblicità.
@@ -149,7 +155,7 @@ def old_rule(mail: dict, category: str, reason: str, settings: dict) -> tuple[st
     days = age_days(mail)
     if days is None or days <= limit:
         return category, reason
-    return "spazzatura", f"Mail di {days // 365} anni fa: dopo {limit // 365} anni si tengono solo Importanti, Lavoro e Pagamenti Plus ({CATEGORY_NAMES.get(category, category)} → Scartate)."
+    return "spazzatura", f"Mail di {days // 365} anni fa: dopo {limit // 365} anni si tengono solo Importanti, Lavoro e Pagamenti Plus ({name_of(settings, category)} → {name_of(settings, "spazzatura")})."
 
 
 # Cose che restano utili anche dopo anni (codici, contratti, titoli di studio...)
@@ -204,8 +210,10 @@ def old_ai_rule(mail: dict, category: str, reason: str, settings: dict) -> tuple
 
 
 def final_rules(mail: dict, category: str, reason: str, settings: dict) -> tuple[str, str]:
-    """Ritocchi dopo la scelta (di regole o AI): importo sopra soglia, poi età della mail."""
-    return old_rule(mail, *plus_rule(mail, category, reason, settings), settings)
+    """Ritocchi dopo la scelta (di regole o AI): importo sopra soglia, età della mail,
+    e infine il ripiego se la categoria scelta è spenta."""
+    category, reason = old_rule(mail, *plus_rule(mail, category, reason, settings), settings)
+    return resolve(settings, category), reason
 
 
 # Social network: le loro notifiche non sono mai importanti
@@ -289,15 +297,14 @@ def match_sender(sender: str, patterns: list[str]) -> str | None:
 
 # ---------------- regole (sempre attive, gratis) ----------------
 
-CATEGORY_NAMES = {"importante": "Importanti", "lavoro": "Lavoro", "pagamenti": "Pagamenti", "pagamenti_plus": "Pagamenti Plus", "da_leggere": "Da leggere", "conversazioni": "Conversazioni",
-                  "newsletter": "Newsletter", "spazzatura": "Scartate"}
+# Nomi delle categorie: config.name_of(settings, chiave) (l'utente li può cambiare)
 
 
 def sender_rule(sender: str, settings: dict) -> tuple[str, str] | None:
     """Le tue liste di mittenti, nell'ordine delle categorie (Importanti vince su tutto)."""
     for category in CATEGORIES:
         if p := match_sender(sender, settings["sender_rules"].get(category, [])):
-            return category, f"Mittente nella tua lista “{CATEGORY_NAMES[category]}” ({p})."
+            return category, f"Mittente nella tua lista “{name_of(settings, category)}” ({p})."
     return None
 
 def age_days(mail: dict) -> int | None:
@@ -570,7 +577,8 @@ def heuristic(mail: dict) -> tuple[str, str]:
 # ---------------- prompt per i modelli AI ----------------
 
 def build_system_prompt(settings: dict) -> str:
-    cats = "\n".join(f"- {key}: {desc}" for key, (_, desc) in CATEGORIES.items() if key not in MANUAL_ONLY)
+    all_cats = categories(settings)
+    cats = "\n".join(f"- {key}: {all_cats[key]['description']}" for key in ai_categories(settings))
     return (
         "Classifichi le email in arrivo nella casella personale dell'utente, per aiutarlo a "
         "separare quelle che contano da quelle che può ignorare.\n\n"
@@ -609,18 +617,19 @@ def format_mail(mail: dict) -> str:
     )
 
 
-def parse_answer(text: str) -> tuple[str, str] | None:
+def parse_answer(text: str, allowed=None) -> tuple[str, str] | None:
+    allowed = allowed or [k for k in CATEGORIES if k not in MANUAL_ONLY]
     try:
         data = json.loads(text)
     except json.JSONDecodeError:
         # Risposta tagliata: la categoria è all'inizio, il motivo si tiene fin dove arriva
         cat = re.search(r'"category"\s*:\s*"(\w+)"', text)
         reason = re.search(r'"reason"\s*:\s*"([^"]*)', text)
-        if cat and cat.group(1) in CATEGORIES and cat.group(1) not in MANUAL_ONLY:
+        if cat and cat.group(1) in allowed:
             r = (reason.group(1) if reason else "").strip()
             return cat.group(1), (r[:200] + "…") if len(r) > 200 else r or "(motivo non disponibile)"
         return None
-    if data.get("category") in CATEGORIES and data["category"] not in MANUAL_ONLY:
+    if data.get("category") in allowed:
         return data["category"], str(data.get("reason", ""))
     return None
 
@@ -645,6 +654,8 @@ class OllamaBrain:
     def __init__(self, settings: dict):
         self.model = settings["ollama_model"]
         self.system = build_system_prompt(settings)
+        self.schema = schema(settings)
+        self.allowed = ai_categories(settings)
         self.think_supported = True
         self._check()
 
@@ -666,7 +677,7 @@ class OllamaBrain:
     def ask(self, mail: dict) -> tuple[str, str]:
         payload = {
             "model": self.model, "stream": False,
-            "format": SCHEMA,                       # Ollama vincola la risposta a questo schema JSON
+            "format": self.schema,                  # Ollama vincola la risposta a questo schema JSON
             # num_predict: tetto alla risposta. Senza, su certe mail il modello piccolo si "incanta"
             # e scrive per minuti; una categoria e una frase stanno comodamente in 200 token.
             "options": {"temperature": 0, "num_predict": 200},
@@ -682,7 +693,7 @@ class OllamaBrain:
                 self.think_supported = False
                 return self.ask(mail)
             raise
-        return parse_answer(resp.get("message", {}).get("content", "")) or (
+        return parse_answer(resp.get("message", {}).get("content", ""), self.allowed) or (
             "da_rivedere", "Risposta del modello locale non leggibile.")
 
 
@@ -695,6 +706,8 @@ class ClaudeBrain:
         self.settings = settings
         self.client = anthropic.Anthropic()
         self.system = build_system_prompt(settings)
+        self.schema = schema(settings)
+        self.allowed = ai_categories(settings)
 
     def ask(self, mail: dict) -> tuple[str, str]:
         response = self.client.beta.messages.create(
@@ -705,7 +718,7 @@ class ClaudeBrain:
             fallbacks="default",
             output_config={
                 "effort": self.settings["effort"],
-                "format": {"type": "json_schema", "schema": SCHEMA},
+                "format": {"type": "json_schema", "schema": self.schema},
             },
             # Il prompt di sistema è identico per tutte le mail: lo mettiamo in cache.
             system=[{"type": "text", "text": self.system, "cache_control": {"type": "ephemeral"}}],
@@ -714,7 +727,7 @@ class ClaudeBrain:
         if response.stop_reason in ("refusal", "max_tokens"):
             return "da_rivedere", f"Claude non ha classificato la mail ({response.stop_reason})."
         text = next((b.text for b in response.content if b.type == "text"), "")
-        return parse_answer(text) or ("da_rivedere", "Risposta di Claude non leggibile.")
+        return parse_answer(text, self.allowed) or ("da_rivedere", "Risposta di Claude non leggibile.")
 
 
 BRAINS = {"regole": RulesBrain, "ollama": OllamaBrain, "claude": ClaudeBrain}

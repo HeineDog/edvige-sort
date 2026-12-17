@@ -6,21 +6,68 @@ BASE_DIR = Path(__file__).parent
 DATA_DIR = BASE_DIR / "data"
 SETTINGS_PATH = DATA_DIR / "settings.json"
 
-# Categorie: chiave -> (etichetta Gmail, descrizione per il modello)
+# Categorie di base. Ognuna si può rinominare, accendere o spegnere e descrivere in modo diverso
+# all'AI (Impostazioni → Categorie): qui ci sono i valori iniziali. Le chiavi non cambiano mai.
 # Assegnate mai dall'AI: "pagamenti_plus" (solo dall'importo) e "conversazioni" (solo a mano)
 MANUAL_ONLY = ("pagamenti_plus", "conversazioni")
+# Sempre accese: servono come ripiego per le categorie spente
+REQUIRED = ("importante", "spazzatura")
 CATEGORIES = {
-    "importante": ("Edvige/Importante", "Richiede attenzione o un'azione: persone reali che scrivono a me, bollette o pagamenti da fare, scadenze, solleciti, documenti, sanità, codici e avvisi di sicurezza."),
-    "lavoro": ("Edvige/Lavoro", "Ricerca di lavoro e lavoro: colloqui, candidature, recruiter e selezionatori che scrivono a me, proposte di assunzione, contratti di lavoro, buste paga e CU, comunicazioni del datore di lavoro. NON le notifiche automatiche di LinkedIn/Indeed né gli annunci di lavoro inviati a tutti."),
-    "pagamenti": ("Edvige/Pagamenti", "Movimenti di denaro già avvenuti, da tenere come promemoria: ricevute, pagamenti inviati o ricevuti, bonifici, addebiti e accrediti, rimborsi, fatture già pagate, estratti conto. NON pubblicità di banche o finanziamenti."),
+    "importante": {"name": "Importanti", "label": "Edvige/Importante", "enabled": True,
+                   "description": "Richiede attenzione o un'azione: persone reali che scrivono a me, bollette o pagamenti da fare, scadenze, solleciti, documenti, sanità, codici e avvisi di sicurezza."},
+    "lavoro": {"name": "Lavoro", "label": "Edvige/Lavoro", "enabled": False,
+               "description": "Ricerca di lavoro e lavoro: colloqui, candidature, recruiter e selezionatori che scrivono a me, proposte di assunzione, contratti di lavoro, buste paga e CU, comunicazioni del datore di lavoro. NON le notifiche automatiche di LinkedIn/Indeed né gli annunci di lavoro inviati a tutti."},
+    "pagamenti": {"name": "Pagamenti", "label": "Edvige/Pagamenti", "enabled": True,
+                  "description": "Movimenti di denaro già avvenuti, da tenere come promemoria: ricevute, pagamenti inviati o ricevuti, bonifici, addebiti e accrediti, rimborsi, fatture già pagate, estratti conto. NON pubblicità di banche o finanziamenti."},
     # Assegnata solo dall'importo (mai dall'AI): pagamenti sopra la soglia "plus_threshold"
-    "pagamenti_plus": ("Edvige/Pagamenti Plus", "Pagamenti, ricevute e fatture sopra la soglia di importo."),
-    "da_leggere": ("Edvige/Da leggere", "Utile ma non urgente: conferme d'ordine, spedizioni, iscrizioni, notifiche di servizi che uso davvero."),
-    "newsletter": ("Edvige/Newsletter", "Newsletter, aggiornamenti periodici, contenuti a cui mi sono iscritto."),
+    "pagamenti_plus": {"name": "Pagamenti Plus", "label": "Edvige/Pagamenti Plus", "enabled": False,
+                       "description": "Pagamenti, ricevute e fatture sopra la soglia di importo."},
+    "da_leggere": {"name": "Da leggere", "label": "Edvige/Da leggere", "enabled": True,
+                   "description": "Utile ma non urgente: conferme d'ordine, spedizioni, iscrizioni, notifiche di servizi che uso davvero."},
+    "newsletter": {"name": "Newsletter", "label": "Edvige/Newsletter", "enabled": True,
+                   "description": "Newsletter, aggiornamenti periodici, contenuti a cui mi sono iscritto."},
     # Messa solo da te, a mano (mai dall'AI né dalle regole): vecchie conversazioni da tenere per ricordo
-    "conversazioni": ("Edvige/Conversazioni", "Vecchie conversazioni tenute per ricordo."),
-    "spazzatura": ("Edvige/Scartate", "Pubblicità, promozioni, offerte, notifiche social, spam, roba che non leggerò mai."),
+    "conversazioni": {"name": "Conversazioni", "label": "Edvige/Conversazioni", "enabled": False,
+                      "description": "Vecchie conversazioni tenute per ricordo."},
+    "spazzatura": {"name": "Scartate", "label": "Edvige/Scartate", "enabled": True,
+                   "description": "Pubblicità, promozioni, offerte, notifiche social, spam, roba che non leggerò mai."},
 }
+# Dove finisce una mail se la sua categoria è spenta
+FALLBACK = {"lavoro": "importante", "pagamenti_plus": "pagamenti", "pagamenti": "da_leggere",
+            "da_leggere": "importante", "newsletter": "spazzatura", "conversazioni": "importante"}
+
+
+def categories(settings: dict) -> dict:
+    """Le categorie con le modifiche dell'utente (nome, etichetta, descrizione, accesa/spenta)."""
+    custom = settings.get("categories") or {}
+    out = {}
+    for key, base in CATEGORIES.items():
+        c = {**base, **{k: v for k, v in (custom.get(key) or {}).items() if k in base and v not in (None, "")}}
+        c["enabled"] = True if key in REQUIRED else bool(c["enabled"])
+        out[key] = c
+    return out
+
+
+def label_of(settings: dict, key: str) -> str:
+    return categories(settings)[key]["label"]
+
+
+def name_of(settings: dict, key: str) -> str:
+    c = categories(settings).get(key)
+    return c["name"] if c else key
+
+
+def all_labels(settings: dict) -> list[str]:
+    return [c["label"] for c in categories(settings).values()]
+
+
+def resolve(settings: dict, key: str) -> str:
+    """La categoria da usare davvero: se quella scelta è spenta, il suo ripiego (anche a catena)."""
+    cats = categories(settings)
+    while key in cats and not cats[key]["enabled"]:
+        key = FALLBACK.get(key, "importante")
+    return key
+
 
 DEFAULTS = {
     # Chi classifica: "regole" (gratis), "ollama" (gratis, AI sul PC) o "claude" (a pagamento)
@@ -62,6 +109,8 @@ DEFAULTS = {
     # Regole a scadenza scritte da te: se la mail contiene il testo (nell'oggetto, oppure nell'indirizzo
     # se il testo ha una "@") ed è più vecchia di "days" giorni, va in Scartate. Valgono sempre, senza AI.
     "expiry_rules": [],
+    # Modifiche alle categorie: {"lavoro": {"enabled": true, "name": "...", "label": "...", "description": "..."}}
+    "categories": {},
     # Caselle personali (il nome prima dell'estensione: "gmail" vale per gmail.com, "libero" per libero.it...):
     # chi scrive da qui è una persona, non un'azienda (foto da tenere, mail vecchie nel dubbio in Da leggere)
     "personal_domains": ["gmail", "googlemail", "outlook", "hotmail", "live", "msn", "yahoo", "icloud", "me", "mac",
@@ -105,5 +154,13 @@ def save_settings(new_values: dict) -> dict:
     for key in DEFAULTS:
         if key in new_values:
             settings[key] = new_values[key]
+    # Delle categorie si salva solo quello che è diverso dai valori di base
+    custom = {}
+    for key, values in (settings.get("categories") or {}).items():
+        if key in CATEGORIES and isinstance(values, dict):
+            diff = {k: v for k, v in values.items() if k in CATEGORIES[key] and v not in (None, "") and v != CATEGORIES[key][k]}
+            if diff:
+                custom[key] = diff
+    settings["categories"] = custom
     SETTINGS_PATH.write_text(json.dumps(settings, indent=2, ensure_ascii=False), encoding="utf-8")
     return load_settings()

@@ -142,22 +142,37 @@ class GmailClient:
             self._label_ids[name] = created["id"]
         return self._label_ids[name]
 
-    def _other_edvige(self, label_name: str) -> list[str]:
-        """Le altre etichette Edvige/...: una mail che cambia categoria perde quella vecchia."""
+    def _other_edvige(self, label_name: str, others: list[str] | None = None) -> list[str]:
+        """Le altre etichette di Edvige (quelle delle categorie, più ogni "Edvige/..."):
+        una mail che cambia categoria perde quella vecchia."""
         self._label_id(label_name)
-        return [i for n, i in self._label_ids.items() if n.startswith("Edvige/") and n != label_name]
+        mine = set(others or ())
+        return [i for n, i in self._label_ids.items() if n != label_name and (n in mine or n.startswith("Edvige/"))]
 
-    def apply(self, msg_id: str, label_name: str, archive: bool, mark_read: bool = False):
-        body = {"addLabelIds": [self._label_id(label_name)], "removeLabelIds": self._other_edvige(label_name)}
+    def rename_label(self, old: str, new: str) -> bool:
+        """Rinomina un'etichetta in Gmail (le mail la tengono). False se la vecchia non c'è o la nuova esiste già."""
+        if not self._label_ids:  # carica l'elenco delle etichette senza crearne
+            for lab in self.service.users().labels().list(userId="me").execute(num_retries=5).get("labels", []):
+                self._label_ids[lab["name"]] = lab["id"]
+        if old not in self._label_ids or new in self._label_ids:
+            return False
+        lid = self._label_ids.pop(old)
+        self.service.users().labels().patch(userId="me", id=lid, body={"name": new}).execute(num_retries=5)
+        self._label_ids[new] = lid
+        return True
+
+    def apply(self, msg_id: str, label_name: str, archive: bool, mark_read: bool = False, others: list[str] | None = None):
+        body = {"addLabelIds": [self._label_id(label_name)], "removeLabelIds": self._other_edvige(label_name, others)}
         if mark_read:
             body["removeLabelIds"].append("UNREAD")
         if archive:
             body["removeLabelIds"].append("INBOX")  # archivia: la mail resta in "Tutti i messaggi"
         self.service.users().messages().modify(userId="me", id=msg_id, body=body).execute(num_retries=5)
 
-    def apply_batch(self, msg_ids: list[str], label_name: str, archive: bool, mark_read: bool = False):
+    def apply_batch(self, msg_ids: list[str], label_name: str, archive: bool, mark_read: bool = False,
+                    others: list[str] | None = None):
         """Come apply, ma fino a 1000 mail per richiesta (molto più veloce per l'arretrato)."""
-        label, others = self._label_id(label_name), self._other_edvige(label_name)
+        label, others = self._label_id(label_name), self._other_edvige(label_name, others)
         for i in range(0, len(msg_ids), 1000):
             body = {"ids": msg_ids[i:i + 1000], "addLabelIds": [label],
                     "removeLabelIds": others + (["INBOX"] if archive else []) + (["UNREAD"] if mark_read else [])}
