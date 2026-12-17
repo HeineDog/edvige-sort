@@ -22,11 +22,11 @@ def search_label(label: str) -> str:
     return label.lower().replace("/", "-").replace(" ", "-")
 
 
-# Protezione: mail che sembrano documenti non vanno mai nel Cestino da sole,
-# a meno che non sia stato tu a scartarle a mano in Edvige.
-PROTECT = ('subject:(polizza OR contratto OR sinistro OR decesso OR certificato OR referto OR ricetta OR '
-           'prescrizione OR fattura OR "codici di sicurezza" OR "posta certificata" OR successione OR '
-           'eredità OR rogito OR notaio OR testamento)')
+def protect_query(settings) -> str:
+    """Protezione: le mail che sembrano documenti non vanno mai nel Cestino da sole,
+    a meno che non sia stato tu a scartarle a mano in Edvige (parole in Impostazioni → Pulizia)."""
+    words = [w.strip() for w in settings.get("protect_words") or [] if w.strip()]
+    return "subject:(" + " OR ".join(f'"{w}"' if " " in w else w for w in words) + ")" if words else ""
 
 
 def _manual_ids() -> set[str]:
@@ -43,7 +43,8 @@ def plan(gmail, settings) -> dict:
             continue
         query = f"label:{search_label(CATEGORIES[cat][0])} older_than:{int(days)}d -is:starred -in:trash"
         ids = gmail.list_ids(query, 100000)
-        protected = set(gmail.list_ids(f"{query} {PROTECT}", 100000)) if ids else set()
+        protect = protect_query(settings)
+        protected = set(gmail.list_ids(f"{query} {protect}", 100000)) if ids and protect else set()
         if protected:
             manual = _manual_ids() if manual is None else manual
             protected -= manual

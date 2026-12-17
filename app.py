@@ -343,7 +343,7 @@ def apply_sender_rules() -> int:
         if mail["source"] == "manuale":
             continue
         hit = (expiry_rule(mail, settings) or photo_rule(mail, settings) or event_rule(mail, settings) or offer_rule(mail, settings)
-               or sender_rule(mail["sender"], settings) or login_rule(mail, settings) or job_rule(mail))
+               or sender_rule(mail["sender"], settings) or login_rule(mail, settings) or job_rule(mail, settings))
         if hit:
             hit = final_rules(mail, *hit, settings)
             if hit[0] != mail["category"]:

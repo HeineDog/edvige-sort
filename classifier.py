@@ -71,9 +71,29 @@ def payment_guard(mail: dict, category: str, reason: str) -> tuple[str, str]:
     return category, reason
 
 
-# Importi in euro: "120,00 €", "€ 1.234,56", "EUR 150.00", "99 euro"
+def rule_on(settings: dict, name: str) -> bool:
+    """Le regole automatiche si possono spegnere una per una (Impostazioni → Regole automatiche)."""
+    return bool((settings.get("auto_rules") or {}).get(name, True))
+
+
+# Importi: "120,00 €", "€ 1.234,56", "EUR 150.00", "99 euro" (o dollari, sterline... secondo la valuta scelta)
 _NUM = r"(\d{1,3}(?:[.\s']\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)"
-AMOUNT = re.compile(rf"(?:€|\beur\b|\beuro\b)\s?{_NUM}|{_NUM}\s?(?:€|\beur\b|\beuro\b)", re.IGNORECASE)
+CURRENCIES = {  # codice -> (simbolo, come si scrive nelle mail)
+    "EUR": ("€", r"€|\beur\b|\beuro\b"),
+    "USD": ("$", r"\$|\busd\b|\bdollar[si]?\b"),
+    "GBP": ("£", r"£|\bgbp\b|\bpounds?\b"),
+    "CHF": ("CHF", r"\bchf\b|\bfr\."),
+}
+
+
+@lru_cache(maxsize=8)
+def _amount_regex(currency: str) -> re.Pattern:
+    words = CURRENCIES.get(currency, CURRENCIES["EUR"])[1]
+    return re.compile(rf"(?:{words})\s?{_NUM}|{_NUM}\s?(?:{words})", re.IGNORECASE)
+
+
+def currency_symbol(settings: dict) -> str:
+    return CURRENCIES.get(settings.get("currency", "EUR"), CURRENCIES["EUR"])[0]
 
 
 # Cifre dei piè di pagina legali, non pagamenti: "Capitale Sociale € 201.923.898,99 interamente versato"
@@ -94,12 +114,12 @@ def to_number(s: str) -> float | None:
         return None
 
 
-def max_amount(mail: dict) -> float | None:
+def max_amount(mail: dict, currency: str = "EUR") -> float | None:
     """L'importo del pagamento: dall'oggetto, se no dall'anteprima, se no dal testo completo (quando c'è,
     cioè durante il ripasso con l'AI). Ci si ferma alla prima fonte con una cifra, per non pescare
     importi a caso più in basso nella mail ("spedizione gratis sopra 29 €")."""
     for text in (mail["subject"], mail.get("snippet") or "", (mail.get("body") or "")[:1500]):
-        values = [v for m in AMOUNT.finditer(text)
+        values = [v for m in _amount_regex(currency).finditer(text)
                   if not LEGAL_FOOTER.search(text[max(0, m.start() - 60):m.start()])
                   and (v := to_number(m.group(1) or m.group(2))) is not None]
         if values:
@@ -109,11 +129,12 @@ def max_amount(mail: dict) -> float | None:
 
 def plus_rule(mail: dict, category: str, reason: str, settings: dict) -> tuple[str, str]:
     """Pagamenti sopra la soglia → Pagamenti Plus (e viceversa, se la soglia cambia)."""
-    if category not in ("pagamenti", "pagamenti_plus"):
+    if category not in ("pagamenti", "pagamenti_plus") or not rule_on(settings, "plus"):
         return category, reason
-    limit, amount = settings.get("plus_threshold", 100), max_amount(mail)
+    limit, amount = settings.get("plus_threshold", 100), max_amount(mail, settings.get("currency", "EUR"))
+    sym = currency_symbol(settings)
     if amount is not None and amount > limit:
-        return "pagamenti_plus", f"Pagamento di {amount:.2f} € (sopra i {limit} €).".replace(".", ",", 1)
+        return "pagamenti_plus", f"Pagamento di {amount:.2f} {sym} (sopra i {limit} {sym}).".replace(".", ",", 1)
     if category == "pagamenti_plus":
         return "pagamenti", reason
     return category, reason
@@ -123,7 +144,7 @@ def old_rule(mail: dict, category: str, reason: str, settings: dict) -> tuple[st
     """Mail vecchie (oltre "old_mail_days"): si tengono solo Importanti e Pagamenti Plus;
     Da leggere resta per i casi dubbi; tutto il resto va in Scartate."""
     limit = settings.get("old_mail_days") or 0
-    if not limit or category in ("importante", "lavoro", "pagamenti_plus", "da_leggere", "conversazioni", "spazzatura", "da_rivedere"):
+    if not limit or not rule_on(settings, "mail_vecchie") or category in ("importante", "lavoro", "pagamenti_plus", "da_leggere", "conversazioni", "spazzatura", "da_rivedere"):
         return category, reason
     days = age_days(mail)
     if days is None or days <= limit:
@@ -169,7 +190,7 @@ def old_ai_rule(mail: dict, category: str, reason: str, settings: dict) -> tuple
     non servono più. Restano solo codici/contratti/titoli; le mail di persone vanno in Da leggere (dubbio)."""
     limit = settings.get("old_mail_days") or 0
     days = age_days(mail)
-    if category != "importante" or not limit or days is None or days <= limit:
+    if category != "importante" or not limit or not rule_on(settings, "mail_vecchie") or days is None or days <= limit:
         return category, reason
     text = f"{mail.get('subject') or ''} {mail.get('snippet') or ''}"
     if words_match(text, settings.get("keep_words")):
@@ -213,6 +234,8 @@ PHOTO_WORDS = re.compile(
 
 def photo_rule(mail: dict, settings: dict) -> tuple[str, str] | None:
     """Foto o video da un account privato (gmail, libero, hotmail...): ricordi, vanno tenuti."""
+    if not rule_on(settings, "foto"):
+        return None
     address = _address(mail["sender"])
     name = mail["sender"].split("<")[0] if "<" in mail["sender"] else ""
     if (not is_personal_address(address, settings) or is_bulk(mail) or AUTOMATED.search(address.split("@")[0])
@@ -226,8 +249,10 @@ def photo_rule(mail: dict, settings: dict) -> tuple[str, str] | None:
     return "importante", f"Foto o video da una persona ({address}): da tenere."
 
 
-def job_rule(mail: dict) -> tuple[str, str] | None:
+def job_rule(mail: dict, settings: dict) -> tuple[str, str] | None:
     """Mail di lavoro vere (colloqui, candidature, assunzioni): non pubblicità e non social."""
+    if not rule_on(settings, "lavoro"):
+        return None
     m = JOB_WORDS.search(mail["subject"] or "")
     if not m or is_bulk(mail):
         return None
@@ -286,7 +311,7 @@ def age_days(mail: dict) -> int | None:
 
 def login_rule(mail: dict, settings: dict) -> tuple[str, str] | None:
     """Accessi, codici, link di login: Importanti finché sono freschi, poi Scartate (ormai scaduti)."""
-    m = LOGIN_WORDS.search(mail["subject"])
+    m = LOGIN_WORDS.search(mail["subject"]) if rule_on(settings, "accessi") else None
     if not m or MARKETING.search(_address(mail["sender"])):
         return None
     what = login_kind(m.group(0))
@@ -342,7 +367,7 @@ SHIP_KEEP = re.compile(r"(rimbors|refund|ricevut|fattur|receipt|invoice|payment|
 
 def shipping_rule(mail: dict, settings: dict) -> tuple[str, str] | None:
     """Spedizioni e consegne: dopo un mese il pacco è arrivato da un pezzo, l'avviso non serve più."""
-    limit = int(settings.get("ship_expire_days", 30) or 0)
+    limit = int(settings.get("ship_expire_days", 30) or 0) if rule_on(settings, "spedizioni") else 0
     subject = mail["subject"] or ""
     if limit <= 0 or not SHIP_WORDS.search(subject) or SHIP_KEEP.search(subject):
         return None
@@ -364,7 +389,7 @@ TRAVEL_KEEP = re.compile(r"(ricevut|fattur|receipt|invoice|rimbors|refund|indenn
 def travel_rule(mail: dict, settings: dict) -> tuple[str, str] | None:
     """Un viaggio già fatto: la mail va in Scartate N giorni dopo la data del viaggio."""
     from datetime import datetime, timedelta
-    limit = int(settings.get("travel_expire_days", 14) or 0)
+    limit = int(settings.get("travel_expire_days", 14) or 0) if rule_on(settings, "viaggi") else 0
     subject = mail["subject"] or ""
     domain = _address(mail["sender"]).rpartition("@")[2]
     from_carrier = domain_in(domain, settings.get("travel_senders"))
@@ -436,7 +461,7 @@ def event_rule(mail: dict, settings: dict) -> tuple[str, str] | None:
     from datetime import datetime, timedelta
     subject = mail["subject"]
     calendar = "calendar-notification@google.com" in _address(mail["sender"])
-    if not (calendar or NOTICE_WORDS.search(subject)) or KEEP_DOCUMENTS.search(subject):
+    if not rule_on(settings, "eventi") or not (calendar or NOTICE_WORDS.search(subject)) or KEEP_DOCUMENTS.search(subject):
         return None
     try:
         received = datetime.fromisoformat(mail.get("received_at", "")).date()
@@ -464,7 +489,7 @@ def offer_rule(mail: dict, settings: dict) -> tuple[str, str] | None:
     """Un'offerta con la data di fine già passata va subito in Scartate."""
     from datetime import datetime, timedelta
     text = f"{mail['subject']} · {mail.get('snippet') or ''}"
-    if not SALE_WORDS.search(text) or KEEP_DOCUMENTS.search(mail["subject"]):
+    if not rule_on(settings, "offerte") or not SALE_WORDS.search(text) or KEEP_DOCUMENTS.search(mail["subject"]):
         return None
     try:
         received = datetime.fromisoformat(mail.get("received_at", "")).date()
@@ -494,10 +519,12 @@ def sure_rule(mail: dict, settings: dict) -> tuple[str, str] | None:
         return hit
     if hit := login_rule(mail, settings):
         return hit
-    if hit := job_rule(mail):
+    if hit := job_rule(mail, settings):
         return hit
     labels = set(mail.get("gmail_labels", []))
     important_subject = IMPORTANT_WORDS.search(mail["subject"])
+    if not rule_on(settings, "schede_gmail"):
+        return None
     if labels & {"CATEGORY_PROMOTIONS", "CATEGORY_SOCIAL"} and not important_subject:
         tab = "Promozioni" if "CATEGORY_PROMOTIONS" in labels else "Social"
         return "spazzatura", f"Gmail l'aveva già messa in {tab}."

@@ -71,6 +71,15 @@ DEFAULTS = {
     # Parole che rendono una mail da tenere per sempre, anche se vecchia (le parole di 4 lettere o meno valgono solo intere)
     "keep_words": ["codici di sicurezza", "puk", "pin", "polizz", "contratt", "diploma", "certificato", "rogito",
                    "atto notarile", "garanzia", "testament", "eredit", "mutuo"],
+    # Regole automatiche: ognuna si può spegnere
+    "auto_rules": {"foto": True, "lavoro": True, "accessi": True, "spedizioni": True, "viaggi": True,
+                   "eventi": True, "offerte": True, "schede_gmail": True, "plus": True, "mail_vecchie": True},
+    # Valuta degli importi (soglia di Pagamenti Plus): EUR, USD, GBP o CHF
+    "currency": "EUR",
+    # Pulizia: le mail con queste parole nell'oggetto non vanno mai nel Cestino da sole
+    "protect_words": ["polizza", "contratto", "sinistro", "decesso", "certificato", "referto", "ricetta",
+                      "prescrizione", "fattura", "codici di sicurezza", "posta certificata", "successione",
+                      "eredità", "rogito", "notaio", "testamento"],
     # Mittenti di treni, voli e bus: le loro mail sono viaggi anche senza parole chiave nell'oggetto
     "travel_senders": ["ryanair.com", "easyjet.com", "flixbus.com", "flixbus.it", "trainline.com", "vueling.com",
                        "wizzair.com", "lufthansa.com", "airfrance.com", "klm.com"],
