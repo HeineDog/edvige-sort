@@ -182,13 +182,6 @@
   "da": "Da: {0} · {1}",
   "nessun_testo_apri_la_mail": "(nessun testo: apri la mail in Gmail per vederla com'è)",
   "errore_nello_scaricare_la_mail": "Errore nello scaricare la mail: ",
-  "conto_le_mail_senza_etichetta": "Conto le mail senza etichetta Edvige…",
-  "nessuna_mail_nuova_in_posta": "Nessuna mail nuova: in Posta in arrivo sono tutte già etichettate o già viste da Edvige",
-  "nel_periodo_scelto": " (nel periodo scelto).",
-  "in_posta_in_arrivo_ci_2": "In Posta in arrivo ci sono {0} mail mai smistate{1}.\nLe smisto tutte: circa {2} minuti.",
-  "in_posta_in_arrivo_ci_3": "In Posta in arrivo ci sono {0} mail mai smistate. Prendo le {1} più recenti (circa {2} min).",
-  "per_farne_di_piu_scegli": "\n\nPer farne di più, scegli un periodo nella barra dei filtri (es. “Quest'anno”): così le prendo tutte quelle del periodo.",
-  "in_gmail_non_cambia_niente": "\n\nIn Gmail non cambia niente finché non applichi.",
   "uno_per_riga": "uno per riga",
   "solo_regole_gratis_e_immediato": "Solo regole: gratis e immediato",
   "smista_con_le_regole_automatiche": "Smista con le regole automatiche e i tuoi mittenti fissi, senza installare niente. È velocissimo, ma le mail che non rientrano in nessuna regola ",
@@ -272,6 +265,8 @@
   "quali_mail_controllare": "Quali mail controllare",
   "ricerca_gmail_edvige_aggiunge_da": "Ricerca Gmail. Edvige aggiunge da sola: senza etichetta Edvige, e il periodo scelto nei filtri",
   "massimo_mail_per_controllo": "Massimo mail per controllo",
+  "controllo_automatico_ogni": "Controllo automatico ogni",
+  "minuti_0_solo_col_pulsante": "minuti (0 = mai, solo col pulsante)",
   "arretrato": "Arretrato",
   "legge_tutte_le_mail_non": "Legge TUTTE le mail non lette della Posta in arrivo e le smista con le sole regole (circa 20–30 minuti per 3.000 mail). ",
   "non_cambia_niente_in_gmail": "Non cambia niente in Gmail finché non premi “Applica”.",
@@ -365,6 +360,7 @@
   "gmail_nuovo_login": "Serve un nuovo accesso a Gmail: apri Edvige e premi Impostazioni → Avanzate → Ricollega Gmail.",
   "manca_credentials": "Manca credentials.json nella cartella di Edvige: apri Edvige e segui la guida per collegare Gmail.",
   "ollama_non_risponde": "Ollama non risponde. È installato e avviato? (icona vicino all'orologio)",
-  "modello_non_scaricato": "Il modello '{0}' non è scaricato. Esegui: ollama pull {0}"
+  "modello_non_scaricato": "Il modello '{0}' non è scaricato. Esegui: ollama pull {0}",
+  "controllo_automatico": "Controllo automatico delle mail nuove..."
  }
 }

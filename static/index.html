@@ -629,28 +629,19 @@ async function openReader(m) {
 }
 
 // ---------- sincronizzazione ----------
+// Parte subito, senza chiedere: in Gmail non cambia niente finché non applichi
 async function startSync() {
   const btn = $("#syncBtn"), period = { since: state.filters.since || "", until: state.filters.until || "" };
-  btn.disabled = true; $("#progress").textContent = tx("conto_le_mail_senza_etichetta");
-  try {
-    const n = await api("/api/new-count?" + new URLSearchParams(period));
-    $("#progress").textContent = "";
-    if (!n.count) return alert(tx("nessuna_mail_nuova_in_posta") + (n.period ? tx("nel_periodo_scelto") : "."));
-    const todo = n.period ? n.count : Math.min(n.count, n.max);
-    const secs = n.provider === "regole" ? 0.15 : n.provider === "ollama" ? 2.2 : 1.5;
-    const min = Math.max(1, Math.round(todo * secs / 60));
-    const msg = n.period
-      ? tx("in_posta_in_arrivo_ci_2", n.count, filterText(), min)
-      : tx("in_posta_in_arrivo_ci_3", n.count, todo, min) +
-        (n.count > todo ? tx("per_farne_di_piu_scegli") : "");
-    if (!confirm(msg + tx("in_gmail_non_cambia_niente"))) return;
-    await api("/api/sync", { method: "POST", body: JSON.stringify({ mode: "nuove", ...period }) });
-  } catch (e) { alert(tx("errore") + e.message); }
+  btn.disabled = true;
+  try { await api("/api/sync", { method: "POST", body: JSON.stringify({ mode: "nuove", ...period }) }); }
+  catch (e) { alert(tx("errore") + e.message); }
   finally { btn.disabled = false; }
   pollSync();
 }
+let polling = false, lastRuns = null;
 async function pollSync() {
   const s = await api("/api/sync");
+  polling = s.running; lastRuns = s.runs;
   const p = $("#progress");
   p.classList.toggle("error", !!s.error);
   p.title = "";
@@ -674,6 +665,15 @@ async function pollSync() {
   else if (state.view === "impostazioni") renderNav(); else render();
 }
 $("#syncBtn").addEventListener("click", startSync);
+// Edvige controlla anche da sola ogni tot minuti: la pagina aperta se ne accorge e si aggiorna
+setInterval(async () => {
+  if (polling || document.hidden) return;
+  try {
+    const s = await api("/api/sync");
+    if (s.running || (lastRuns !== null && s.runs !== lastRuns)) pollSync();
+    else lastRuns = s.runs;
+  } catch {}
+}, 15000);
 $("#stopBtn").addEventListener("click", async () => { $("#stopBtn").disabled = true; await api("/api/sync/stop", { method: "POST" }); setTimeout(() => ($("#stopBtn").disabled = false), 3000); });
 
 // ---------- impostazioni ----------
@@ -827,7 +827,8 @@ async function renderSettings() {
     section("avanzate", tx("avanzate"), tx("ricerca_gmail_arretrato"),
       el("div", { class: "row" },
         field("query", tx("quali_mail_controllare"), tx("ricerca_gmail_edvige_aggiunge_da"), el("input", { type: "text", value: s.query })),
-        field("max_per_sync", tx("massimo_mail_per_controllo"), null, el("input", { type: "number", min: 1, max: 500, value: s.max_per_sync }))),
+        field("max_per_sync", tx("massimo_mail_per_controllo"), null, el("input", { type: "number", min: 1, max: 500, value: s.max_per_sync })),
+        field("auto_check_minutes", tx("controllo_automatico_ogni"), tx("minuti_0_solo_col_pulsante"), el("input", { type: "number", min: 0, max: 1440, value: s.auto_check_minutes }))),
       el("div", { style: "display:grid;gap:6px" },
         el("b", {}, tx("arretrato")),
         el("small", {}, tx("legge_tutte_le_mail_non") +
@@ -887,6 +888,7 @@ async function renderSettings() {
       cleanup_days: Object.fromEntries(Object.entries(cleanupInputs).map(([k, i]) => [k, parseInt(i.value) || 0]).filter(([, d]) => d > 0)),
       protect_words: splitLines(f.protect_words.value),
       query: f.query.value, max_per_sync: parseInt(f.max_per_sync.value, 10) || 30,
+      auto_check_minutes: Math.max(0, parseInt(f.auto_check_minutes.value, 10) || 0),
     }) });
     const errors = r._rename_errors || [];
     if (errors.length) alert(tx("etichette_non_rinominate_in_gmail") + errors.join("\n"));

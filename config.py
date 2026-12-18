@@ -65,6 +65,8 @@ DEFAULTS = {
     # Ricerca Gmail usata per prendere le mail da classificare
     "query": "in:inbox",  # Edvige aggiunge da sola "senza etichetta Edvige" e il periodo dei filtri
     "max_per_sync": 30,
+    # Ogni quanti minuti Edvige controlla da sola se ci sono mail nuove (0 = mai, solo col pulsante)
+    "auto_check_minutes": 5,
     # Categorie che, quando applichi, vengono anche tolte dalla Posta in arrivo (archiviate, MAI cancellate)
     "archive_categories": ["newsletter", "spazzatura"],
     # Quando applichi, segna anche come lette queste categorie

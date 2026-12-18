@@ -56,7 +56,8 @@ classificazione vera e la modalità scelta in Impostazioni. Usa un database e im
 
 ## Come si usa
 
-1. **Controlla nuove mail** (in alto): Edvige legge le mail mai smistate e propone una categoria.
+1. Edvige controlla da sola le mail nuove ogni 5 minuti (si cambia in Impostazioni → Avanzate;
+   0 = mai) e propone una categoria. Per non aspettare c'è **Controlla nuove mail** (in alto).
 2. Guarda le proposte. Per correggere, scegli un'altra categoria sulla mail; spunta **ricorda il
    mittente** se vuoi che le sue mail vadano sempre lì.
 3. **Applica** (sulla mail, su un mittente o "Applica tutte"): solo ora cambia qualcosa in Gmail.

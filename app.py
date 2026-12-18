@@ -31,7 +31,8 @@ app = Flask(__name__, static_folder=str(BASE_DIR / "static"))
 app.json.sort_keys = False  # le categorie restano nel loro ordine
 
 _gmail = None
-sync_state = {"running": False, "done": 0, "total": 0, "error": None, "message": "", "eta": ""}
+# runs: quante volte un controllo ha portato qualcosa (la pagina aperta così sa quando ridisegnarsi)
+sync_state = {"running": False, "done": 0, "total": 0, "error": None, "message": "", "eta": "", "auto": False, "runs": 0}
 _lock = threading.Lock()
 stop_requested = threading.Event()
 
@@ -108,6 +109,9 @@ def run_sync(mode: str = "nuove", opts: dict | None = None):
                 new_ids = unseen_ids(settings, opts)
                 if not (opts.get("since") or opts.get("until")):  # senza periodo: solo le più recenti
                     new_ids = new_ids[: settings["max_per_sync"]]
+        if opts.get("auto") and not new_ids:  # controllo automatico a vuoto: in pagina resta tutto com'era
+            sync_state.update(message=opts.get("_prev_message", ""), error=opts.get("_prev_error"))
+            return
         sync_state.update(total=len(new_ids), done=0)
         errors = 0
         workers = AI_PARALLEL if settings["provider"] in ("ollama", "claude") and mode != "arretrato" else 1
@@ -174,20 +178,58 @@ def run_sync(mode: str = "nuove", opts: dict | None = None):
         traceback.print_exc()
         sync_state["error"] = f"{type(e).__name__}: {e}"
     finally:
+        if sync_state["total"] or sync_state["error"] not in (None, opts.get("_prev_error")):
+            sync_state["runs"] += 1
         sync_state["running"] = False
+
+
+_last_start = time.monotonic()
+
+
+def begin_sync(mode: str, body: dict, auto: bool = False) -> bool:
+    """Avvia un controllo in sottofondo; False se ce n'è già uno in corso."""
+    global _last_start
+    with _lock:
+        if sync_state["running"]:
+            return False
+        body = {**body, "auto": auto, "_prev_message": sync_state["message"], "_prev_error": sync_state["error"]}
+        sync_state.update(running=True, done=0, total=0, error=None, eta="", auto=auto,
+                          message=tx("controllo_automatico") if auto else "Avvio...")
+        stop_requested.clear()
+        _last_start = time.monotonic()
+    threading.Thread(target=run_sync, args=(mode, body), daemon=True).start()
+    return True
 
 
 @app.post("/api/sync")
 def start_sync():
-    with _lock:
-        if sync_state["running"]:
-            return jsonify(sync_state), 409
-        sync_state.update(running=True, done=0, total=0, error=None, message="Avvio...", eta="")
-        stop_requested.clear()
     body = request.get_json(silent=True) or {}
     mode = body.get("mode") or ("riclassifica" if body.get("reclassify") else "nuove")
-    threading.Thread(target=run_sync, args=(mode, body), daemon=True).start()
+    if not begin_sync(mode, body):
+        return jsonify(sync_state), 409
     return jsonify(sync_state)
+
+
+def gmail_ready() -> bool:
+    if DEMO:
+        return True
+    from gmail_client import CREDENTIALS_PATH, TOKEN_PATH
+    return CREDENTIALS_PATH.exists() and TOKEN_PATH.exists()
+
+
+def auto_check_loop():
+    """Controlla da solo le mail nuove ogni tot minuti (Impostazioni). Il primo giro un minuto dopo l'avvio."""
+    global _last_start
+    minutes = load_settings().get("auto_check_minutes") or 0
+    _last_start = time.monotonic() - max(0, minutes * 60 - 60)
+    while True:
+        time.sleep(20)
+        try:
+            minutes = load_settings().get("auto_check_minutes") or 0
+            if minutes > 0 and time.monotonic() - _last_start >= minutes * 60 and gmail_ready():
+                begin_sync("nuove", {}, auto=True)
+        except Exception:
+            traceback.print_exc()
 
 
 def new_mail_query(settings: dict, opts: dict) -> str:
@@ -626,4 +668,5 @@ if __name__ == "__main__":
     # Solo 127.0.0.1: l'interfaccia è raggiungibile solo da questo computer.
     if not DEMO:  # allinea subito lo stato letta/non letta con Gmail
         threading.Thread(target=refresh_unread, daemon=True).start()
+    threading.Thread(target=auto_check_loop, daemon=True).start()
     app.run(host="127.0.0.1", port=port, debug=False)
