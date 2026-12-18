@@ -560,12 +560,20 @@ def setup_credentials():
 def setup_login():
     """Apre il browser per l'accesso a Google (aspetta che tu abbia finito) e dice con che account."""
     global _gmail
+    from gmail_client import TOKEN_PATH
+    if sync_state["running"]:
+        return jsonify({"error": "Sta lavorando sulle mail: interrompi o aspetta che finisca."}), 409
+    old = TOKEN_PATH.read_bytes() if TOKEN_PATH.exists() else None
+    if (request.get_json(silent=True) or {}).get("reset") and old:
+        TOKEN_PATH.unlink()          # "Ricollega Gmail": si rifà l'accesso da capo
     try:
         _gmail = None
         email = gmail().service.users().getProfile(userId="me").execute()["emailAddress"]
         return jsonify({"ok": True, "email": email})
     except Exception as e:
         _gmail = None
+        if old and not TOKEN_PATH.exists():
+            TOKEN_PATH.write_bytes(old)  # accesso non riuscito: si torna a quello di prima
         return jsonify({"error": str(e)}), 500
 
 

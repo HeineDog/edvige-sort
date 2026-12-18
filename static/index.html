@@ -830,6 +830,16 @@ async function renderSettings() {
           await api("/api/sync", { method: "POST", body: JSON.stringify({ mode: "arretrato" }) }); pollSync();
         } }, "Smaltisci l'arretrato (tutte le non lette)"))),
       el("div", { style: "display:grid;gap:6px" },
+        el("b", {}, "Ricollega Gmail"),
+        el("small", {}, "Rifà l'accesso a Google da capo: serve se l'accesso è scaduto, dopo aver pubblicato l'app su Google Cloud o per cambiare account."),
+        el("div", {}, el("button", { onclick: async (e) => {
+          if (!confirm("Si apre il browser per accedere di nuovo a Google. Continuo?")) return;
+          const b = e.target; b.disabled = true; b.textContent = "Aspetto che tu finisca nel browser…";
+          try { const r = await api("/api/setup/login", { method: "POST", body: JSON.stringify({ reset: true }) }); alert("Fatto: collegata a " + r.email + "."); }
+          catch (err) { alert("Accesso non riuscito (resta quello di prima): " + err.message); }
+          finally { b.disabled = false; b.textContent = "Ricollega Gmail"; }
+        } }, "Ricollega Gmail"))),
+      el("div", { style: "display:grid;gap:6px" },
         el("b", {}, "Spegni Edvige"),
         el("small", {}, "Edvige gira in sottofondo. La riaccendi con il collegamento “Edvige Sort” sul Desktop."),
         el("div", {}, el("button", { onclick: async () => {
