@@ -16,6 +16,7 @@ from fnmatch import fnmatch
 import urllib.error
 import urllib.request
 
+from lingua import tx
 from config import CATEGORIES, MANUAL_ONLY, categories, name_of, resolve
 
 def ai_categories(settings: dict) -> list[str]:
@@ -670,9 +671,9 @@ class OllamaBrain:
             with urllib.request.urlopen(self.URL + "/api/tags", timeout=3) as r:
                 names = [m["name"] for m in json.loads(r.read()).get("models", [])]
         except (urllib.error.URLError, OSError):
-            raise RuntimeError("Ollama non risponde. È installato e avviato? (icona vicino all'orologio)")
+            raise RuntimeError(tx("ollama_non_risponde"))
         if not any(n == self.model or n.split(":")[0] == self.model for n in names):
-            raise RuntimeError(f"Il modello '{self.model}' non è scaricato. Esegui: ollama pull {self.model}")
+            raise RuntimeError(tx("modello_non_scaricato", self.model))
 
     def ask(self, mail: dict) -> tuple[str, str]:
         payload = {

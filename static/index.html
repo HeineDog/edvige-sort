@@ -152,12 +152,12 @@
 </head>
 <body>
 <header>
-  <div class="brand"><h1>🦉 Edvige Sort</h1><span class="tagline">Ti porta solo la posta che conta</span></div>
-  <span id="demoBadge" class="demo-badge" hidden>DEMO: mail finte</span>
+  <div class="brand"><h1>🦉 Edvige Sort</h1><span class="tagline" data-tx="titolo_tagline">Ti porta solo la posta che conta</span></div>
+  <span id="demoBadge" class="demo-badge" data-tx="demo_mail_finte" hidden>DEMO: mail finte</span>
   <span class="spacer"></span>
   <span id="progress" class="progress"></span>
-  <button id="stopBtn" hidden>Interrompi</button>
-  <button id="syncBtn" class="primary">Controlla nuove mail</button>
+  <button id="stopBtn" data-tx="interrompi" hidden>Interrompi</button>
+  <button id="syncBtn" class="primary" data-tx="controlla_nuove_mail">Controlla nuove mail</button>
 </header>
 
 <main>
@@ -165,8 +165,15 @@
   <section id="content"></section>
 </main>
 
+<script src="/lingua.js"></script>
 <script>
-let LABELS = { importante: "Importanti", lavoro: "Lavoro", pagamenti: "Pagamenti", pagamenti_plus: "Pagamenti Plus", da_leggere: "Da leggere", newsletter: "Newsletter", conversazioni: "Conversazioni", spazzatura: "Scartate", da_rivedere: "Da rivedere" };
+// Testi dell'interfaccia: lingua/<lingua>.json, sezione "interfaccia". {0}, {1}... sono i pezzi inseriti da Edvige.
+function tx(key, ...args) {
+  const text = (window.TESTI && TESTI[key]) ?? key;
+  return text.replace(/\{(\d+)\}/g, (m, i) => (args[i] ?? ""));
+}
+document.querySelectorAll("[data-tx]").forEach((e) => (e.textContent = tx(e.dataset.tx)));
+let LABELS = { importante: tx("importanti"), lavoro: tx("lavoro"), pagamenti: tx("pagamenti"), pagamenti_plus: tx("pagamenti_plus"), da_leggere: tx("da_leggere"), newsletter: tx("newsletter"), conversazioni: tx("conversazioni"), spazzatura: tx("scartate"), da_rivedere: tx("da_rivedere") };
 // Nomi e categorie accese arrivano dalle impostazioni (si possono cambiare)
 let ENABLED = new Set(Object.keys(LABELS));
 function applyCats(cats) {
@@ -182,7 +189,7 @@ const state = { view: "importante", summary: null, openSenders: new Set(), picke
 
 // Casella di ricerca: sempre lo stesso elemento, così mentre scrivi non perde il cursore
 let searchTimer;
-const searchBox = el("input", { type: "search", class: "search", placeholder: "🔍 Cerca mittente, oggetto, testo…",
+const searchBox = el("input", { type: "search", class: "search", placeholder: tx("cerca_mittente_oggetto_testo"),
   value: state.filters.q,
   oninput: (e) => { clearTimeout(searchTimer); searchTimer = setTimeout(() => setFilters({ q: e.target.value.trim() }), 300); },
   onkeydown: (e) => { if (e.key === "Escape" && searchBox.value) { searchBox.value = ""; setFilters({ q: "" }); } } });
@@ -206,35 +213,35 @@ function filterBar() {
   const date = (key) => el("input", { type: "date", value: f[key], onchange: (e) => setFilters({ [key]: e.target.value }) });
   return el("div", { class: "filters" },
     searchBox,
-    el("b", {}, "Periodo:"),
-    preset("Tutto", "", ""), preset(`Quest'anno`, `${year}-01-01`, ""), preset(String(year - 1), `${year - 1}-01-01`, `${year - 1}-12-31`),
-    preset("Prima del " + year, "", `${year - 1}-12-31`),
-    el("span", {}, "dal"), date("since"), el("span", {}, "al"), date("until"),
+    el("b", {}, tx("periodo")),
+    preset(tx("tutto"), "", ""), preset(tx("quest_anno"), `${year}-01-01`, ""), preset(String(year - 1), `${year - 1}-01-01`, `${year - 1}-12-31`),
+    preset(tx("prima_del") + year, "", `${year - 1}-12-31`),
+    el("span", {}, tx("dal")), date("since"), el("span", {}, tx("al")), date("until"),
     el("span", { class: "spacer" }),
     el("select", { onchange: (e) => setFilters({ unread: e.target.value }) },
-      [["", "Lette e non lette"], ["1", "Solo non lette"], ["0", "Solo lette"]].map(([v, t]) =>
+      [["", tx("lette_e_non_lette")], ["1", tx("solo_non_lette")], ["0", tx("solo_lette")]].map(([v, t]) =>
         el("option", { value: v, selected: f.unread === v }, t))),
     el("select", { onchange: (e) => setFilters({ state: e.target.value }) },
-      [["", "Etichettate e da etichettare"], ["proposta", "Solo da etichettare"], ["applicata", "Solo già etichettate"]].map(([v, t]) =>
+      [["", tx("etichettate_e_da_etichettare")], ["proposta", tx("solo_da_etichettare")], ["applicata", tx("solo_gia_etichettate")]].map(([v, t]) =>
         el("option", { value: v, selected: (f.state || "") === v }, t))),
     // Escludi categorie: "tutte TRANNE queste"
-    el("div", { class: "exclude" }, el("b", {}, "Nascondi:"),
+    el("div", { class: "exclude" }, el("b", {}, tx("nascondi")),
       pickable().map((k) => {
         const off = f.exclude.includes(k);
         return el("button", { class: "catbtn" + (off ? " off" : ""), style: `--c:${color(k)}`,
-          title: off ? `Mostra di nuovo ${LABELS[k]}` : `Nascondi ${LABELS[k]} da elenchi, mittenti e “Applica tutte”`,
+          title: off ? tx("mostra_di_nuovo", LABELS[k]) : tx("nascondi_da_elenchi_mittenti_e", LABELS[k]),
           onclick: () => setFilters({ exclude: off ? f.exclude.filter((x) => x !== k) : [...f.exclude, k] }) },
           (off ? "✕ " : "") + LABELS[k]);
       }),
-      f.exclude.length ? el("button", { onclick: () => setFilters({ exclude: [] }) }, "Mostra tutte") : null));
+      f.exclude.length ? el("button", { onclick: () => setFilters({ exclude: [] }) }, tx("mostra_tutte")) : null));
 }
 function filterText() {
   const f = state.filters, parts = [];
-  if (f.q) parts.push(`che contengono “${f.q}”`);
-  if (f.state) parts.push(f.state === "proposta" ? "da etichettare" : "già etichettate");
-  if (f.exclude?.length) parts.push("tranne " + f.exclude.map((k) => LABELS[k]).join(", "));
-  if (f.since || f.until) parts.push(f.since && f.until ? `dal ${f.since} al ${f.until}` : f.since ? `dal ${f.since}` : `fino al ${f.until}`);
-  if (f.unread === "1") parts.push("solo non lette"); else if (f.unread === "0") parts.push("solo lette");
+  if (f.q) parts.push(tx("che_contengono", f.q));
+  if (f.state) parts.push(f.state === "proposta" ? tx("da_etichettare") : tx("gia_etichettate"));
+  if (f.exclude?.length) parts.push(tx("tranne") + f.exclude.map((k) => LABELS[k]).join(", "));
+  if (f.since || f.until) parts.push(f.since && f.until ? tx("dal_al", f.since, f.until) : f.since ? tx("dal_2", f.since) : tx("fino_al", f.until));
+  if (f.unread === "1") parts.push(tx("solo_non_lette_2")); else if (f.unread === "0") parts.push(tx("solo_lette_2"));
   return parts.length ? " (" + parts.join(", ") + ")" : "";
 }
 
@@ -279,12 +286,12 @@ async function renderNav() {
     if ((cat === "da_rivedere" || !ENABLED.has(cat)) && !total) continue;
     nav.append(el("button", { class: state.view === cat ? "active" : "", onclick: () => go(cat) },
       el("span", {}, el("span", { class: "dot", style: `background:${color(cat)}` }), LABELS[cat]),
-      el("span", { class: "count", title: "da applicare / totale" }, pending ? `${pending} / ${total}` : String(total))));
+      el("span", { class: "count", title: tx("da_applicare_totale") }, pending ? `${pending} / ${total}` : String(total))));
   }
   nav.append(el("hr"));
-  nav.append(el("button", { class: state.view === "mittenti" ? "active" : "", onclick: () => go("mittenti") }, "Per mittente"));
-  nav.append(el("button", { class: state.view === "tutte" ? "active" : "", onclick: () => go("tutte") }, "Tutte le mail"));
-  nav.append(el("button", { class: state.view === "impostazioni" ? "active" : "", onclick: () => go("impostazioni") }, "Impostazioni e regole"));
+  nav.append(el("button", { class: state.view === "mittenti" ? "active" : "", onclick: () => go("mittenti") }, tx("per_mittente")));
+  nav.append(el("button", { class: state.view === "tutte" ? "active" : "", onclick: () => go("tutte") }, tx("tutte_le_mail")));
+  nav.append(el("button", { class: state.view === "impostazioni" ? "active" : "", onclick: () => go("impostazioni") }, tx("impostazioni_e_regole")));
 }
 
 function go(view) { $("#syncBtn").hidden = false; state.view = view; state.limit = PAGE; state.openSenders.clear(); state.picked.clear(); render(); }
@@ -307,56 +314,56 @@ async function renderSenders() {
   const limit = state.limit || PAGE;
   const pendingTotal = senders.reduce((n, s) => n + s.pending, 0);
   const toolbar = el("div", { class: "toolbar" },
-    el("h2", {}, "Per mittente"),
-    el("span", { class: "hint" }, `${senders.length} mittenti, ${pendingTotal} mail da applicare${cat ? ` in ${LABELS[cat]}` : ""}${filterText()}`),
+    el("h2", {}, tx("per_mittente")),
+    el("span", { class: "hint" }, tx("mittenti_mail_da_applicare", senders.length, pendingTotal, cat ? tx("in", LABELS[cat]) : "", filterText())),
     el("span", { class: "spacer" }),
     // Applica tutte quelle elencate qui: stessa categoria scelta sopra e stessi filtri
     pendingTotal ? aiButton(cat) : null,
-    pendingTotal ? el("button", { class: "primary", onclick: () => applyAll(cat) }, `Applica tutte (${pendingTotal})`) : null);
+    pendingTotal ? el("button", { class: "primary", onclick: () => applyAll(cat) }, tx("applica_tutte", pendingTotal)) : null);
   // Solo i mittenti con mail in una certa categoria (e, aprendoli, solo quelle mail)
   const counts = state.summary?.counts || {};
   const catChip = (k, label, n) => el("button", { class: "catbtn" + (cat === k ? " chosen" : ""), style: `--c:${k ? color(k) : "var(--accent)"}`,
     onclick: () => { state.senderCat = k; state.limit = PAGE; state.openSenders.clear(); state.picked.clear(); render(); } },
     n == null ? label : `${label} ${n}`);
   const catFilter = el("div", { class: "catbtns", style: "margin-bottom:12px" },
-    el("span", { class: "hint", style: "align-self:center;margin-right:4px" }, "Mostra i mittenti con mail in:"),
-    catChip("", "Tutte le categorie"),
+    el("span", { class: "hint", style: "align-self:center;margin-right:4px" }, tx("mostra_i_mittenti_con_mail")),
+    catChip("", tx("tutte_le_categorie")),
     pickable().map((k) =>
       catChip(k, LABELS[k], (counts[k]?.proposta || 0) + (counts[k]?.applicata || 0))));
   const help = el("p", { class: "hint", style: "margin:0 0 12px" },
-    "Clicca sul nome di un mittente per vedere e aprire le sue mail. " +
-    "Scegli una categoria per spostarle tutte: anche le prossime ci andranno da sole.");
+    tx("clicca_sul_nome_di_un") +
+    tx("scegli_una_categoria_per_spostarle"));
 
   const list = el("div", { class: "list" });
-  if (!senders.length) list.append(el("div", { class: "empty" }, "Nessuna mail ancora. Premi “Controlla nuove mail” o smaltisci l'arretrato dalle Impostazioni."));
+  if (!senders.length) list.append(el("div", { class: "empty" }, tx("nessuna_mail_ancora_premi_controlla")));
   for (const s of senders.slice(0, limit)) {
     const dist = Object.entries(s.categories).sort((a, b) => b[1] - a[1]).map(([cat, n]) =>
       el("span", { class: "pill", style: `background:${color(cat)}` }, `${LABELS[cat] || cat} ${n}`));
     const buttons = pickable().map((k) =>
       el("button", { class: "catbtn" + (s.rule === k ? " chosen" : ""), style: `--c:${color(k)}`,
-                     title: `Tutte le mail di ${s.address} in ${LABELS[k]}`,
+                     title: tx("tutte_le_mail_di_in", s.address, LABELS[k]),
                      onclick: async () => { await api("/api/senders", { method: "POST", body: JSON.stringify({ address: s.address, category: k }) }); render(); } },
         LABELS[k]));
     const open = state.openSenders.has(s.address);
-    const mailsBox = el("div", { class: "sender-mails" }, el("span", { class: "hint" }, "Carico…"));
+    const mailsBox = el("div", { class: "sender-mails" }, el("span", { class: "hint" }, tx("carico")));
     if (open) api("/api/emails?" + qs({ sender: s.address, category: cat })).then((ms) => {
       const shown = ms.slice(0, 100);
       mailsBox.replaceChildren(senderBar(s, ms, shown), ...shown.map((m) => mailCard(m, state.picked)),
-        ms.length > 100 ? el("span", { class: "hint" }, `…e altre ${ms.length - 100}: restringi il periodo per vederle (“Applica” le include comunque).`) : "");
+        ms.length > 100 ? el("span", { class: "hint" }, tx("e_altre_restringi_il_periodo", ms.length - 100)) : "");
     });
     list.append(el("div", { class: "sender-row" },
-      el("div", { class: "who", title: open ? "Chiudi" : "Mostra le mail di questo mittente",
+      el("div", { class: "who", title: open ? tx("chiudi") : tx("mostra_le_mail_di_questo"),
                   onclick: () => { open ? state.openSenders.delete(s.address) : state.openSenders.add(s.address); render(); } },
         el("div", {}, el("b", {}, s.name), " ", el("span", { class: "date" }, s.address)),
         el("div", { class: "dist" }, el("span", { class: "count-big" }, `${s.count} mail`),
-          s.unread ? el("span", { class: "date" }, ` · ${s.unread} non lette`) : null,
-          s.pending ? el("span", { class: "date" }, ` · ${s.pending} da applicare`) : null, " ", dist,
+          s.unread ? el("span", { class: "date" }, tx("non_lette", s.unread)) : null,
+          s.pending ? el("span", { class: "date" }, tx("da_applicare", s.pending)) : null, " ", dist,
           el("span", { class: "date" }, open ? " ▾" : " ▸"))),
       el("div", { class: "catbtns" }, buttons),
       open ? mailsBox : null));
   }
   const more = senders.length > limit
-    ? el("button", { onclick: () => { state.limit = limit + PAGE; render(); } }, `Mostra altri (${senders.length - limit})`) : null;
+    ? el("button", { onclick: () => { state.limit = limit + PAGE; render(); } }, tx("mostra_altri", senders.length - limit)) : null;
   $("#content").replaceChildren(toolbar, filterBar(), catFilter, help, list, more || "");
 }
 
@@ -364,29 +371,29 @@ async function renderSenders() {
 function senderBar(s, ms, shown) {
   const picked = state.picked;
   const count = el("span", { class: "hint" });
-  const update = () => { count.textContent = picked.size ? `${picked.size} selezionate` : "Nessuna selezionata"; };
+  const update = () => { count.textContent = picked.size ? tx("selezionate", picked.size) : tx("nessuna_selezionata"); };
   picked.onchange = update; update();
-  const all = el("input", { type: "checkbox", title: "Seleziona tutte quelle mostrate", checked: shown.length > 0 && shown.every((m) => picked.has(m.id)),
+  const all = el("input", { type: "checkbox", title: tx("seleziona_tutte_quelle_mostrate"), checked: shown.length > 0 && shown.every((m) => picked.has(m.id)),
     onchange: (e) => { shown.forEach((m) => e.target.checked ? picked.add(m.id) : picked.delete(m.id)); render(); } });
   const move = el("select", { onchange: async () => {
-    if (!picked.size) { alert("Prima seleziona qualche mail."); move.value = ""; return; }
+    if (!picked.size) { alert(tx("prima_seleziona_qualche_mail")); move.value = ""; return; }
     await api("/api/emails/category", { method: "POST", body: JSON.stringify({ ids: [...picked], category: move.value }) });
     picked.clear(); render();
-  } }, el("option", { value: "", selected: true, disabled: true }, "Sposta selezionate in…"),
+  } }, el("option", { value: "", selected: true, disabled: true }, tx("sposta_selezionate_in")),
     pickable().map((k) => el("option", { value: k }, LABELS[k])));
   const pending = ms.filter((m) => m.status === "proposta" && m.category !== "da_rivedere");
   const byCat = {};
   pending.forEach((m) => (byCat[m.category] = (byCat[m.category] || 0) + 1));
   const apply = el("button", { class: "primary", disabled: !pending.length, onclick: async () => {
     const lines = Object.entries(byCat).map(([k, n]) => `• ${LABELS[k]}: ${n}`).join("\n");
-    if (!confirm(`Applico in Gmail le etichette alle ${pending.length} mail di ${s.address}${state.senderCat ? ` in ${LABELS[state.senderCat]}` : ""}${filterText()}?\n\n${lines}\n\nNewsletter e Scartate verranno anche archiviate (non cancellate).`)) return;
+    if (!confirm(tx("applico_in_gmail_le_etichette", pending.length, s.address, state.senderCat ? tx("in", LABELS[state.senderCat]) : "", filterText(), lines))) return;
     apply.disabled = true;
     const r = await api("/api/apply", { method: "POST", body: JSON.stringify({ sender: s.address, category: state.senderCat || null, ...state.filters }) });
-    if (r.errors?.length) alert("Alcune non sono riuscite:\n" + r.errors.join("\n"));
+    if (r.errors?.length) alert(tx("alcune_non_sono_riuscite") + r.errors.join("\n"));
     render();
-  } }, pending.length === 1 ? "Applica la mail di questo mittente" : pending.length ? `Applica le ${pending.length} mail di questo mittente` : "Tutte già applicate");
-  const ai = el("button", { title: "Fa rileggere all'AI le mail di questo mittente (con i filtri attivi)",
-    onclick: () => aiPass(state.senderCat || "", s.address) }, "🤖 Ripassa con l'AI");
+  } }, pending.length === 1 ? tx("applica_la_mail_di_questo") : pending.length ? tx("applica_le_mail_di_questo", pending.length) : tx("tutte_gia_applicate"));
+  const ai = el("button", { title: tx("fa_rileggere_all_ai_le"),
+    onclick: () => aiPass(state.senderCat || "", s.address) }, tx("ripassa_con_l_ai"));
   return el("div", { class: "sender-bar" }, el("label", {}, all, "tutte"), count, move, el("span", { class: "spacer" }), ai, apply);
 }
 
@@ -396,26 +403,26 @@ function pickBar(shown) {
   const count = el("span", { class: "hint" });
   const applyBtn = el("button", { class: "primary" });
   const update = () => {
-    count.textContent = picked.size ? `${picked.size} selezionate` : "Spunta le mail per spostarle o applicarle insieme";
-    applyBtn.textContent = `Applica selezionate (${picked.size})`; applyBtn.disabled = !picked.size;
+    count.textContent = picked.size ? tx("selezionate", picked.size) : tx("spunta_le_mail_per_spostarle");
+    applyBtn.textContent = tx("applica_selezionate", picked.size); applyBtn.disabled = !picked.size;
   };
   picked.onchange = update; update();
-  const all = el("input", { type: "checkbox", title: "Seleziona tutte quelle mostrate", checked: shown.every((m) => picked.has(m.id)),
+  const all = el("input", { type: "checkbox", title: tx("seleziona_tutte_quelle_mostrate"), checked: shown.every((m) => picked.has(m.id)),
     onchange: (e) => { shown.forEach((m) => e.target.checked ? picked.add(m.id) : picked.delete(m.id)); render(); } });
   const move = el("select", { onchange: async () => {
-    if (!picked.size) { alert("Prima spunta qualche mail."); move.value = ""; return; }
+    if (!picked.size) { alert(tx("prima_spunta_qualche_mail")); move.value = ""; return; }
     await api("/api/emails/category", { method: "POST", body: JSON.stringify({ ids: [...picked], category: move.value }) });
     picked.clear(); render();
-  } }, el("option", { value: "", selected: true, disabled: true }, "Sposta selezionate in…"),
+  } }, el("option", { value: "", selected: true, disabled: true }, tx("sposta_selezionate_in")),
     pickable().map((k) => el("option", { value: k }, LABELS[k])));
   applyBtn.onclick = async () => {
-    if (!confirm(`Applico in Gmail le etichette alle ${picked.size} mail selezionate (ognuna con la sua categoria)?`)) return;
+    if (!confirm(tx("applico_in_gmail_le_etichette_2", picked.size))) return;
     applyBtn.disabled = true;
     const r = await api("/api/apply", { method: "POST", body: JSON.stringify({ ids: [...picked] }) });
-    if (r.errors?.length) alert("Alcune non sono riuscite:\n" + r.errors.join("\n"));
+    if (r.errors?.length) alert(tx("alcune_non_sono_riuscite") + r.errors.join("\n"));
     picked.clear(); render();
   };
-  return el("div", { class: "sender-bar pick-bar" }, el("label", {}, all, "tutte (mostrate)"), count, move, el("span", { class: "spacer" }), applyBtn);
+  return el("div", { class: "sender-bar pick-bar" }, el("label", {}, all, tx("tutte_mostrate")), count, move, el("span", { class: "spacer" }), applyBtn);
 }
 
 // ---------- elenco mail ----------
@@ -426,19 +433,19 @@ async function renderList() {
   const content = $("#content");
 
   const toolbar = el("div", { class: "toolbar" },
-    el("h2", {}, cat ? LABELS[cat] : "Tutte le mail"),
-    el("span", { class: "hint" }, `${mails.length} mail, ${pending.length} da applicare${filterText()}`),
+    el("h2", {}, cat ? LABELS[cat] : tx("tutte_le_mail")),
+    el("span", { class: "hint" }, tx("mail_da_applicare", mails.length, pending.length, filterText())),
     el("span", { class: "spacer" }),
     pending.length ? aiButton(cat) : null,
-    pending.length ? el("button", { class: "primary", onclick: () => applyAll(cat) }, `Applica tutte (${pending.length})`) : null);
+    pending.length ? el("button", { class: "primary", onclick: () => applyAll(cat) }, tx("applica_tutte", pending.length)) : null);
 
   const list = el("div", { class: "list" });
-  if (!mails.length) list.append(el("div", { class: "empty" }, filterText() ? "Nessuna mail con questi filtri." : "Nessuna mail qui. Premi “Controlla nuove mail” per iniziare."));
+  if (!mails.length) list.append(el("div", { class: "empty" }, filterText() ? tx("nessuna_mail_con_questi_filtri") : tx("nessuna_mail_qui_premi_controlla")));
   const limit = state.limit || PAGE;
   const shown = mails.slice(0, limit);
   for (const m of shown) list.append(mailCard(m, state.picked));
   const more = mails.length > limit
-    ? el("button", { onclick: () => { state.limit = limit + PAGE; render(); } }, `Mostra altre (${mails.length - limit})`) : "";
+    ? el("button", { onclick: () => { state.limit = limit + PAGE; render(); } }, tx("mostra_altre", mails.length - limit)) : "";
   content.replaceChildren(toolbar, filterBar(), shown.length ? pickBar(shown) : "", list, more);
 }
 
@@ -452,29 +459,29 @@ function mailCard(m, selected = null) {
     renderNav();
   } },
     [...new Set([...pickable(), m.category])].filter((k) => LABELS[k]).map((k) => el("option", { value: k, selected: k === m.category }, LABELS[k])));
-  if (m.category === "da_rivedere") select.prepend(el("option", { value: "", selected: true, disabled: true }, "Scegli…"));
+  if (m.category === "da_rivedere") select.prepend(el("option", { value: "", selected: true, disabled: true }, tx("scegli")));
   // Spuntarla memorizza subito il mittente nella categoria scelta (e sistema le altre sue mail in elenco)
   const remember = el("input", { type: "checkbox",
     onchange: () => remember.checked && select.value && changeCategory(m.id, select.value, true) });
 
   const actions = el("div", { class: "actions" },
-    el("button", { onclick: () => openReader(m) }, "📖 Leggi"), select,
-    el("label", { title: "Le mail di questo mittente andranno sempre nella categoria scelta" }, remember, "ricorda il mittente"),
+    el("button", { onclick: () => openReader(m) }, tx("leggi")), select,
+    el("label", { title: tx("le_mail_di_questo_mittente") }, remember, tx("ricorda_il_mittente")),
     m.status === "applicata"
-      ? el("div", { class: "status-applicata" }, "✓ Applicata in Gmail")
+      ? el("div", { class: "status-applicata" }, tx("applicata_in_gmail"))
       : el("button", { disabled: m.category === "da_rivedere", onclick: () => applyOne(m.id) }, actionLabel(m.category)));
 
-  const sourceLabel = { ai: "AI", regola: "Regola", manuale: "Tu" }[m.source] || m.source;
+  const sourceLabel = { ai: tx("ai"), regola: tx("regola"), manuale: tx("tu") }[m.source] || m.source;
   const pill = el("span", { class: "pill", style: `background:${color(m.category)}` }, LABELS[m.category] || m.category);
-  const tick = selected ? el("input", { type: "checkbox", class: "pick", checked: selected.has(m.id), title: "Seleziona",
+  const tick = selected ? el("input", { type: "checkbox", class: "pick", checked: selected.has(m.id), title: tx("seleziona"),
     onchange: (e) => { e.target.checked ? selected.add(m.id) : selected.delete(m.id); selected.onchange?.(); } }) : null;
-  return el("div", { class: "mail" + (m.unread ? " unread" : "") },
-    el("div", { class: "top" }, tick ? el("label", { class: "pick-zone", title: "Seleziona" }, tick) : null,
-      m.unread ? el("span", { class: "unread-dot", title: "Non letta" }) : null,
+  return el("div", { class: "mail" + (m.unread ? tx("unread") : "") },
+    el("div", { class: "top" }, tick ? el("label", { class: "pick-zone", title: tx("seleziona") }, tick) : null,
+      m.unread ? el("span", { class: "unread-dot", title: tx("non_letta") }) : null,
       pill,
       el("span", { class: "sender", title: m.sender }, m.sender),
       el("span", { class: "date" }, fmtDate(m.received_at))),
-    el("div", { class: "subject" }, el("a", { onclick: () => openReader(m), title: "Leggi la mail" }, m.subject)),
+    el("div", { class: "subject" }, el("a", { onclick: () => openReader(m), title: tx("leggi_la_mail") }, m.subject)),
     el("div", { class: "snippet" }, m.snippet),
     m.reason ? el("div", { class: "reason" }, el("b", {}, sourceLabel + ": "), m.reason) : null,
     actions);
@@ -482,7 +489,7 @@ function mailCard(m, selected = null) {
 
 function actionLabel(cat) {
   const archive = (state.settings?.archive_categories || ["newsletter", "spazzatura"]).includes(cat);
-  return archive ? "Etichetta e archivia" : "Applica etichetta";
+  return archive ? tx("etichetta_e_archivia") : tx("applica_etichetta");
 }
 
 async function changeCategory(id, category, remember) {
@@ -491,54 +498,54 @@ async function changeCategory(id, category, remember) {
 }
 async function applyOne(id) {
   try { await api(`/api/emails/${id}/apply`, { method: "POST" }); }
-  catch (e) { alert("Errore: " + e.message); }
+  catch (e) { alert(tx("errore") + e.message); }
   render();
 }
 async function applyAll(cat) {
-  const what = (cat ? `tutte le mail in “${LABELS[cat]}”` : "tutte le mail proposte") + filterText();
-  if (!confirm(`Applico le etichette a ${what}?\nNewsletter e Scartate verranno anche archiviate (non cancellate: restano in “Tutti i messaggi”).`)) return;
+  const what = (cat ? tx("tutte_le_mail_in", LABELS[cat]) : tx("tutte_le_mail_proposte")) + filterText();
+  if (!confirm(tx("applico_le_etichette_a_newsletter", what))) return;
   const r = await api("/api/apply", { method: "POST", body: JSON.stringify({ category: cat || null, ...state.filters }) });
-  if (r.errors?.length) alert("Alcune non sono riuscite:\n" + r.errors.join("\n"));
+  if (r.errors?.length) alert(tx("alcune_non_sono_riuscite") + r.errors.join("\n"));
   render();
 }
 
 // ---------- pulizia automatica ----------
 function cleanupSection(s, inputs) {
   const days = s.cleanup_days || {};
-  const status = el("small", {}, "Controllo…");
+  const status = el("small", {}, tx("controllo"));
   const preview = el("small", {});
   const rows = pickable().map((k) => {
-    inputs[k] = el("input", { type: "number", min: 0, placeholder: "mai", value: days[k] || "", style: "width:80px" });
-    return el("label", { class: "check" }, el("span", { style: "min-width:100px" }, LABELS[k]), "dopo", inputs[k], "giorni");
+    inputs[k] = el("input", { type: "number", min: 0, placeholder: tx("mai"), value: days[k] || "", style: "width:80px" });
+    return el("label", { class: "check" }, el("span", { style: "min-width:100px" }, LABELS[k]), tx("dopo"), inputs[k], tx("giorni"));
   });
   const show = (r) => {
     const parts = Object.entries(r.categories || {}).map(([k, c]) => `${LABELS[k]}: ${c.found}`);
-    if (r.expired_logins?.found) parts.push(`mail scadute che passano in Scartate: ${r.expired_logins.found}`);
-    return parts.length ? parts.join(" · ") : "nessuna regola attiva";
+    if (r.expired_logins?.found) parts.push(tx("mail_scadute_che_passano_in", r.expired_logins.found));
+    return parts.length ? parts.join(" · ") : tx("nessuna_regola_attiva");
   };
   const runBtn = el("button", { onclick: async () => {
     const p = await api("/api/cleanup");
     const n = Object.values(p.preview.categories || {}).reduce((a, c) => a + c.found, 0) + (p.preview.expired_logins?.found || 0);
-    if (!n) return alert("Oggi non c'è niente da fare.");
-    if (!confirm(`Eseguo ora la pulizia?\n${show(p.preview)}\n\nUsa le regole SALVATE. Restano recuperabili dal Cestino per 30 giorni; le mail con la stella non vengono toccate.`)) return;
-    runBtn.disabled = true; runBtn.textContent = "Sposto…";
+    if (!n) return alert(tx("oggi_non_c_e_niente"));
+    if (!confirm(tx("eseguo_ora_la_pulizia_usa", show(p.preview)))) return;
+    runBtn.disabled = true; runBtn.textContent = tx("sposto");
     const r = await api("/api/cleanup", { method: "POST" });
-    runBtn.disabled = false; runBtn.textContent = "Pulisci ora";
-    alert(r.error ? "Errore: " + r.error : `Fatto: ${Object.values(r.categories).reduce((a, c) => a + c.trashed, 0)} mail spostate nel Cestino` +
-      (r.expired_logins?.found ? `, ${r.expired_logins.found} mail scadute passate in Scartate.` : "."));
+    runBtn.disabled = false; runBtn.textContent = tx("pulisci_ora");
+    alert(r.error ? tx("errore") + r.error : tx("fatto_mail_spostate_nel_cestino", Object.values(r.categories).reduce((a, c) => a + c.trashed, 0)) +
+      (r.expired_logins?.found ? tx("mail_scadute_passate_in_scartate", r.expired_logins.found) : "."));
     load();
-  } }, "Pulisci ora");
+  } }, tx("pulisci_ora"));
   async function load() {
     const p = await api("/api/cleanup");
-    status.textContent = (p.scheduled ? "✅ Pulizia giornaliera attiva (attività pianificata di Windows)." : "⏸ Pulizia giornaliera non attiva: per ora solo con “Pulisci ora”.") +
-      (p.last ? ` Ultima: ${fmtDate(p.last.when)}, ${Object.values(p.last.categories).reduce((a, c) => a + c.trashed, 0)} spostate${p.last.error ? " (errore: " + p.last.error + ")" : ""}.` : " Mai eseguita.");
-    preview.textContent = "Oggi, con le regole salvate → " + show(p.preview);
+    status.textContent = (p.scheduled ? tx("pulizia_giornaliera_attiva_attivita_pian") : tx("pulizia_giornaliera_non_attiva_per")) +
+      (p.last ? tx("ultima_spostate", fmtDate(p.last.when), Object.values(p.last.categories).reduce((a, c) => a + c.trashed, 0), p.last.error ? tx("errore_2") + p.last.error + ")" : "") : tx("mai_eseguita"));
+    preview.textContent = tx("oggi_con_le_regole_salvate") + show(p.preview);
   }
-  load().catch((e) => (status.textContent = "Errore: " + e.message));
+  load().catch((e) => (status.textContent = tx("errore") + e.message));
   return el("div", { style: "display:grid;gap:8px" },
-    el("small", {}, `Ogni giorno: le mail scadute (accessi e codici dopo ${s.login_expire_days || 7} giorni, e le tue regole a scadenza) passano in Scartate; ` +
-      "poi le mail etichettate da Edvige più vecchie di N giorni (data di arrivo) vanno nel Cestino di Gmail. " +
-      "Gmail le elimina da solo dopo 30 giorni nel Cestino: fino ad allora si recuperano. Le mail con la stella non si toccano mai. Vuoto = mai."),
+    el("small", {}, tx("ogni_giorno_le_mail_scadute", s.login_expire_days || 7) +
+      tx("poi_le_mail_etichettate_da") +
+      tx("gmail_le_elimina_da_solo")),
     el("div", { style: "display:grid;gap:6px" }, rows),
     status, preview,
     el("div", {}, runBtn));
@@ -546,27 +553,27 @@ function cleanupSection(s, inputs) {
 
 // ---------- ripasso con l'AI delle sole mail filtrate ----------
 function aiButton(cat) {
-  return el("button", { title: "Fa rileggere all'AI le mail che vedi (con questi filtri), esclusi i mittenti fissi e le tue correzioni",
-    onclick: () => aiPass(cat) }, "🤖 Ripassa con l'AI");
+  return el("button", { title: tx("fa_rileggere_all_ai_le_2"),
+    onclick: () => aiPass(cat) }, tx("ripassa_con_l_ai"));
 }
 // Le mail etichettate prima di cambiare "Archivia quando applichi" sono ancora in Posta in arrivo
 function archiveOldButton() {
-  const btn = el("button", { type: "button", style: "justify-self:start;margin-top:6px" }, "Togli da Posta in arrivo quelle già etichettate…");
+  const btn = el("button", { type: "button", style: "justify-self:start;margin-top:6px" }, tx("togli_da_posta_in_arrivo"));
   btn.onclick = async (e) => {
-    e.preventDefault(); btn.disabled = true; btn.textContent = "Conto in Gmail…";
+    e.preventDefault(); btn.disabled = true; btn.textContent = tx("conto_in_gmail");
     try {
       const n = await api("/api/archive-labelled");
       const list = Object.entries(n).filter(([, v]) => v).map(([k, v]) => `${LABELS[k]}: ${v}`);
       const tot = Object.values(n).reduce((a, b) => a + b, 0);
-      if (!tot) { alert("Niente da fare: le mail già etichettate di queste categorie non sono in Posta in arrivo."); return; }
-      if (!confirm(`In Posta in arrivo ci sono ancora ${tot} mail già etichettate da archiviare:\n${list.join("\n")}\n\n` +
-        "Le tolgo da Posta in arrivo? Non si cancella niente: restano nella loro etichetta (e in Tutti i messaggi).\n" +
-        "Vale per le categorie spuntate qui sopra, salvate.")) return;
-      btn.textContent = "Archivio…";
+      if (!tot) { alert(tx("niente_da_fare_le_mail")); return; }
+      if (!confirm(tx("in_posta_in_arrivo_ci", tot, list.join("\n")) +
+        tx("le_tolgo_da_posta_in") +
+        tx("vale_per_le_categorie_spuntate"))) return;
+      btn.textContent = tx("archivio");
       const r = await api("/api/archive-labelled", { method: "POST" });
-      alert(`Fatto: ${r.archived} mail tolte da Posta in arrivo.`);
-    } catch (err) { alert("Errore: " + err.message); }
-    finally { btn.disabled = false; btn.textContent = "Togli da Posta in arrivo quelle già etichettate…"; }
+      alert(tx("fatto_mail_tolte_da_posta", r.archived));
+    } catch (err) { alert(tx("errore") + err.message); }
+    finally { btn.disabled = false; btn.textContent = tx("togli_da_posta_in_arrivo"); }
   };
   return btn;
 }
@@ -574,31 +581,31 @@ function archiveOldButton() {
 async function aiPass(cat, sender = "") {
   const est = await api("/api/ai-estimate?" + qs({ category: cat, sender }));
   // Una versione vecchia del server ignorerebbe il mittente e ripasserebbe tutto: meglio fermarsi
-  if (sender && est.sender !== sender) return alert("Per questa funzione Edvige va riavviata: riprova tra poco.");
-  if (est.fixed_sender) return alert(`${sender} è tra i tuoi mittenti fissi: le sue mail vanno sempre nella categoria che hai scelto, l'AI non serve.`);
-  if (est.provider === "regole") return alert("Ora è attiva la modalità “Solo regole”. Scegli l'AI in Impostazioni → Chi smista le mail.");
+  if (sender && est.sender !== sender) return alert(tx("per_questa_funzione_edvige_va"));
+  if (est.fixed_sender) return alert(tx("e_tra_i_tuoi_mittenti", sender));
+  if (est.provider === "regole") return alert(tx("ora_e_attiva_la_modalita"));
   // Le mail spostate da te di solito si saltano: se ce ne sono, chiedi se rifarle
   let includeManual = false;
-  if (est.manual) includeManual = confirm(`${est.manual} di queste mail le hai spostate tu.\n\nOK = falle rileggere anche a loro: l'AI può cambiarle categoria e non risulteranno più spostate da te\nAnnulla = lasciale come le hai messe tu`);
+  if (est.manual) includeManual = confirm(tx("di_queste_mail_le_hai", est.manual));
   const count = est.count + (includeManual ? est.manual : 0);
-  if (!count) return alert("Nessuna mail da far ripassare: sono tutte di mittenti fissi o già corrette da te.");
+  if (!count) return alert(tx("nessuna_mail_da_far_ripassare"));
   // Secondi per mail con 3 in parallelo, misurati sul tuo PC (Ollama, qwen3:4b, RTX 3060)
   const secs = est.provider === "ollama" ? 2.2 : 1.5;
   const min = Math.max(1, Math.round(count * secs / 60));
-  const what = (sender ? `di ${sender} ` : "") + (cat ? `in “${LABELS[cat]}”` : "") + filterText();
-  if (!confirm(`L'AI rilegge ${count} mail ${what}.\nTempo stimato: circa ${min} minuti.\n\nIn Gmail non cambia niente finché non applichi. Puoi continuare a usare il PC.`)) return;
+  const what = (sender ? tx("di", sender) : "") + (cat ? tx("in_2", LABELS[cat]) : "") + filterText();
+  if (!confirm(tx("l_ai_rilegge_mail_tempo", count, what, min))) return;
   await api("/api/sync", { method: "POST", body: JSON.stringify({ mode: "ai", category: cat || null, sender: sender || null, include_manual: includeManual, ...state.filters }) });
   pollSync();
 }
 
 // ---------- lettura di una mail ----------
 async function openReader(m) {
-  const body = el("div", { class: "body" }, "Scarico la mail da Gmail…");
+  const body = el("div", { class: "body" }, tx("scarico_la_mail_da_gmail"));
   const readBtn = el("button", { hidden: !m.unread, onclick: async () => {
     readBtn.disabled = true;
-    try { await api(`/api/emails/${m.id}/read`, { method: "POST" }); m.unread = 0; readBtn.textContent = "✓ Segnata come letta"; }
-    catch (e) { alert("Errore: " + e.message); readBtn.disabled = false; }
-  } }, "Segna come letta");
+    try { await api(`/api/emails/${m.id}/read`, { method: "POST" }); m.unread = 0; readBtn.textContent = tx("segnata_come_letta"); }
+    catch (e) { alert(tx("errore") + e.message); readBtn.disabled = false; }
+  } }, tx("segna_come_letta"));
   const close = () => { bg.remove(); document.removeEventListener("keydown", onKey); if (!m.unread) render(); };
   const onKey = (e) => e.key === "Escape" && close();
   const bg = el("div", { class: "reader-bg", onclick: (e) => e.target === bg && close() },
@@ -607,38 +614,38 @@ async function openReader(m) {
         el("span", { class: "pill", style: `background:${color(m.category)}` }, LABELS[m.category] || m.category),
         el("span", { class: "spacer" }),
         readBtn,
-        el("a", { class: "btn", href: `https://mail.google.com/mail/u/0/#all/${m.thread_id || m.id}`, target: "_blank", rel: "noopener" }, "Apri in Gmail ↗"),
-        el("button", { onclick: close }, "Chiudi")),
+        el("a", { class: "btn", href: `https://mail.google.com/mail/u/0/#all/${m.thread_id || m.id}`, target: "_blank", rel: "noopener" }, tx("apri_in_gmail")),
+        el("button", { onclick: close }, tx("chiudi"))),
       el("h3", {}, m.subject),
-      el("div", { class: "meta" }, `Da: ${m.sender} · ${fmtDate(m.received_at)}`),
+      el("div", { class: "meta" }, tx("da", m.sender, fmtDate(m.received_at))),
       body));
   document.body.append(bg);
   document.addEventListener("keydown", onKey);
   try {
     const t = await api(`/api/emails/${m.id}/text`);
-    body.textContent = t.body || "(nessun testo: apri la mail in Gmail per vederla com'è)";  // solo testo: niente HTML, immagini o tracciamenti
+    body.textContent = t.body || tx("nessun_testo_apri_la_mail");  // solo testo: niente HTML, immagini o tracciamenti
     if (t.to) body.before(el("div", { class: "meta" }, `A: ${t.to}`));
-  } catch (e) { body.textContent = "Errore nello scaricare la mail: " + e.message; }
+  } catch (e) { body.textContent = tx("errore_nello_scaricare_la_mail") + e.message; }
 }
 
 // ---------- sincronizzazione ----------
 async function startSync() {
   const btn = $("#syncBtn"), period = { since: state.filters.since || "", until: state.filters.until || "" };
-  btn.disabled = true; $("#progress").textContent = "Conto le mail senza etichetta Edvige…";
+  btn.disabled = true; $("#progress").textContent = tx("conto_le_mail_senza_etichetta");
   try {
     const n = await api("/api/new-count?" + new URLSearchParams(period));
     $("#progress").textContent = "";
-    if (!n.count) return alert("Nessuna mail nuova: in Posta in arrivo sono tutte già etichettate o già viste da Edvige" + (n.period ? " (nel periodo scelto)." : "."));
+    if (!n.count) return alert(tx("nessuna_mail_nuova_in_posta") + (n.period ? tx("nel_periodo_scelto") : "."));
     const todo = n.period ? n.count : Math.min(n.count, n.max);
     const secs = n.provider === "regole" ? 0.15 : n.provider === "ollama" ? 2.2 : 1.5;
     const min = Math.max(1, Math.round(todo * secs / 60));
     const msg = n.period
-      ? `In Posta in arrivo ci sono ${n.count} mail mai smistate${filterText()}.\nLe smisto tutte: circa ${min} minuti.`
-      : `In Posta in arrivo ci sono ${n.count} mail mai smistate. Prendo le ${todo} più recenti (circa ${min} min).` +
-        (n.count > todo ? `\n\nPer farne di più, scegli un periodo nella barra dei filtri (es. “Quest'anno”): così le prendo tutte quelle del periodo.` : "");
-    if (!confirm(msg + "\n\nIn Gmail non cambia niente finché non applichi.")) return;
+      ? tx("in_posta_in_arrivo_ci_2", n.count, filterText(), min)
+      : tx("in_posta_in_arrivo_ci_3", n.count, todo, min) +
+        (n.count > todo ? tx("per_farne_di_piu_scegli") : "");
+    if (!confirm(msg + tx("in_gmail_non_cambia_niente"))) return;
     await api("/api/sync", { method: "POST", body: JSON.stringify({ mode: "nuove", ...period }) });
-  } catch (e) { alert("Errore: " + e.message); }
+  } catch (e) { alert(tx("errore") + e.message); }
   finally { btn.disabled = false; }
   pollSync();
 }
@@ -647,7 +654,7 @@ async function pollSync() {
   const p = $("#progress");
   p.classList.toggle("error", !!s.error);
   p.title = "";
-  if (s.error) p.textContent = "Errore: " + s.error;
+  if (s.error) p.textContent = tx("errore") + s.error;
   else if (s.running && s.total) {
     if (!s.eta && s.message) {  // server avviato prima di questa modifica: il tempo è in coda al messaggio
       const m = s.message.match(/^(.*) · (mancano? .*)$/);
@@ -683,7 +690,7 @@ function section(id, title, hint, ...body) {
   return d;
 }
 const num = (value, attrs = {}) => el("input", { type: "number", min: 0, value, style: "width:70px", ...attrs });
-const linesBox = (arr, attrs = {}) => el("textarea", { value: (arr || []).join("\n"), placeholder: "uno per riga", ...attrs });
+const linesBox = (arr, attrs = {}) => el("textarea", { value: (arr || []).join("\n"), placeholder: tx("uno_per_riga"), ...attrs });
 const splitLines = (t) => t.split("\n").map((x) => x.trim()).filter(Boolean);
 
 async function renderSettings() {
@@ -696,26 +703,26 @@ async function renderSettings() {
 
   // --- Chi smista ---
   const PROVIDERS = {
-    regole: ["Solo regole: gratis e immediato",
-      "Smista con le regole automatiche e i tuoi mittenti fissi, senza installare niente. È velocissimo, ma le mail che non rientrano in nessuna regola " +
-      "vengono giudicate solo da mittente e parole nell'oggetto: sbaglia più spesso."],
-    ollama: ["AI sul tuo PC (Ollama): gratis e privato",
-      "Un modello di AI gira sul tuo computer e legge ogni mail: niente esce dal PC. Serve Ollama installato e un modello scaricato (es. qwen3:4b). " +
-      "Con una scheda video ci mette un paio di secondi a mail; senza, molto di più."],
-    claude: ["Claude, via internet: il più preciso, a pagamento",
-      "Le mail le legge Claude, l'AI di Anthropic: capisce meglio i casi dubbi. Serve un account Anthropic; " +
-      "si paga in base alle mail lette, da meno di un centesimo a qualche decina di centesimi ogni 100 mail secondo il modello."],
+    regole: [tx("solo_regole_gratis_e_immediato"),
+      tx("smista_con_le_regole_automatiche") +
+      tx("vengono_giudicate_solo_da_mittente")],
+    ollama: [tx("ai_sul_tuo_pc_ollama"),
+      tx("un_modello_di_ai_gira") +
+      tx("con_una_scheda_video_ci")],
+    claude: [tx("claude_via_internet_il_piu"),
+      tx("le_mail_le_legge_claude") +
+      tx("si_paga_in_base_alle")],
   };
   const providerHint = el("small", {});
   const providerSel = el("select", { onchange: toggleProvider },
     Object.entries(PROVIDERS).map(([k, [v]]) => el("option", { value: k, selected: k === s.provider }, v)));
   const ollamaBox = el("div", { class: "row" },
-    field("ollama_model", "Modello locale", "Nome del modello in Ollama (es. qwen3:4b, gemma3:4b)", el("input", { type: "text", value: s.ollama_model })));
+    field("ollama_model", tx("modello_locale"), tx("nome_del_modello_in_ollama"), el("input", { type: "text", value: s.ollama_model })));
   const claudeBox = el("div", { class: "row" },
-    field("model", "Modello Claude", "claude-opus-5-5 (migliore) o claude-haiku-5-5 (molto più economico)", el("input", { type: "text", value: s.model })),
-    field("effort", "Impegno", "Più alto = più accurato ma più lento e costoso",
+    field("model", tx("modello_claude"), tx("claude_opus_5_5_migliore"), el("input", { type: "text", value: s.model })),
+    field("effort", tx("impegno"), tx("piu_alto_piu_accurato_ma"),
       el("select", {}, ["low", "medium", "high"].map((v) => el("option", { value: v, selected: v === s.effort }, v)))));
-  const rulesField = field("rules", "Le tue regole, in parole tue", "Le legge l'AI prima di ogni mail.", el("textarea", { value: s.rules }));
+  const rulesField = field("rules", tx("le_tue_regole_in_parole"), tx("le_legge_l_ai_prima"), el("textarea", { value: s.rules }));
   function toggleProvider() {
     providerHint.textContent = PROVIDERS[providerSel.value][1];
     ollamaBox.hidden = providerSel.value !== "ollama";
@@ -731,12 +738,12 @@ async function renderSettings() {
   let prefix = prefixOf(cats.importante.label);
   const catRows = Object.entries(cats).map(([k, c]) => {
     const on = el("input", { type: "checkbox", class: "pick", checked: c.enabled, disabled: required.includes(k),
-      title: required.includes(k) ? "Sempre accesa" : "Accesa / spenta", onchange: () => row.classList.toggle("off", !on.checked) });
-    const name = el("input", { type: "text", value: c.name, title: "Nome in Edvige" });
-    const label = el("input", { type: "text", value: c.label, title: "Etichetta in Gmail" });
+      title: required.includes(k) ? tx("sempre_accesa") : tx("accesa_spenta"), onchange: () => row.classList.toggle("off", !on.checked) });
+    const name = el("input", { type: "text", value: c.name, title: tx("nome_in_edvige") });
+    const label = el("input", { type: "text", value: c.label, title: tx("etichetta_in_gmail") });
     const desc = manual.includes(k)
-      ? el("small", {}, k === "pagamenti_plus" ? "La sceglie l'importo (vedi Regole automatiche), mai l'AI." : "La scegli solo tu, a mano: mai l'AI né le regole.")
-      : el("textarea", { value: c.description, title: "Cosa ci va: lo legge l'AI", style: "min-height:52px" });
+      ? el("small", {}, k === "pagamenti_plus" ? tx("la_sceglie_l_importo_vedi") : tx("la_scegli_solo_tu_a"))
+      : el("textarea", { value: c.description, title: tx("cosa_ci_va_lo_legge"), style: "min-height:52px" });
     const row = el("div", { class: "cat-row" + (c.enabled ? "" : " off") },
       on, el("span", { class: "dot", style: `background:${color(k)}` }), name, label, desc);
     return { k, on, name, label, desc };
@@ -767,27 +774,27 @@ async function renderSettings() {
   f.currency = el("select", {}, [["EUR", "€"], ["USD", "$"], ["GBP", "£"], ["CHF", "CHF"]].map(([v, t]) =>
     el("option", { value: v, selected: (s.currency || "EUR") === v }, t)));
   const rulesList = el("div", { class: "rules" },
-    rule("foto", `Foto e video mandati da una persona → ${LABELS.importante}`),
-    rule("lavoro", `Colloqui, candidature, assunzioni (non gli annunci) → ${LABELS.lavoro}`),
-    rule("accessi", `Codici, accessi e verifiche → ${scart} dopo `, f.login_expire_days = num(s.login_expire_days || 7, { min: 1 }), " giorni"),
-    rule("spedizioni", `Spedizioni e consegne → ${scart} dopo `, f.ship_expire_days = num(s.ship_expire_days ?? 30), " giorni"),
-    rule("viaggi", `Treni, voli e bus → ${scart} `, f.travel_expire_days = num(s.travel_expire_days ?? 14), " giorni dopo il viaggio"),
-    rule("eventi", `Appuntamenti, eventi, promemoria con una data → ${scart} `, f.event_expire_days = num(s.event_expire_days || 60, { min: 1 }), " giorni dopo quella data"),
-    rule("offerte", `Offerte con la data di fine già passata → ${scart}`),
-    rule("schede_gmail", `Schede Promozioni e Social di Gmail → ${scart}`),
-    rule("plus", "Pagamenti sopra ", f.plus_threshold = num(s.plus_threshold || 100, { min: 1, style: "width:80px" }), " ", f.currency, ` → ${LABELS.pagamenti_plus}`),
-    rule("mail_vecchie", "Mail più vecchie di ", f.old_mail_years = num(Math.round((s.old_mail_days ?? 730) / 365) || 2, { min: 1, style: "width:55px" }),
+    rule("foto", tx("foto_e_video_mandati_da", LABELS.importante)),
+    rule("lavoro", tx("colloqui_candidature_assunzioni_non_gli", LABELS.lavoro)),
+    rule("accessi", tx("codici_accessi_e_verifiche_dopo", scart), f.login_expire_days = num(s.login_expire_days || 7, { min: 1 }), tx("giorni_2")),
+    rule("spedizioni", tx("spedizioni_e_consegne_dopo", scart), f.ship_expire_days = num(s.ship_expire_days ?? 30), tx("giorni_2")),
+    rule("viaggi", tx("treni_voli_e_bus", scart), f.travel_expire_days = num(s.travel_expire_days ?? 14), tx("giorni_dopo_il_viaggio")),
+    rule("eventi", tx("appuntamenti_eventi_promemoria_con_una", scart), f.event_expire_days = num(s.event_expire_days || 60, { min: 1 }), tx("giorni_dopo_quella_data")),
+    rule("offerte", tx("offerte_con_la_data_di", scart)),
+    rule("schede_gmail", tx("schede_promozioni_e_social_di", scart)),
+    rule("plus", tx("pagamenti_sopra"), f.plus_threshold = num(s.plus_threshold || 100, { min: 1, style: "width:80px" }), " ", f.currency, ` → ${LABELS.pagamenti_plus}`),
+    rule("mail_vecchie", tx("mail_piu_vecchie_di"), f.old_mail_years = num(Math.round((s.old_mail_days ?? 730) / 365) || 2, { min: 1, style: "width:55px" }),
       ` anni: si tengono ${LABELS.importante}, ${LABELS.lavoro}, ${LABELS.pagamenti_plus}, ${LABELS.conversazioni} e (nel dubbio) ${LABELS.da_leggere}; il resto in ${scart}`));
-  const expiryField = field("expiry_rules", "Le tue regole a scadenza",
-    `Una per riga: testo | giorni. Se l'oggetto contiene il testo (o l'indirizzo, se c'è una @; «@dominio.it» vale per tutto il dominio) e la mail è più vecchia, va in ${scart}. Es.: Aggiornamento ordine | 30`,
-    el("textarea", { value: (s.expiry_rules || []).map((r) => `${r.match} | ${r.days}`).join("\n"), placeholder: "testo | giorni", style: "min-height:70px" }));
+  const expiryField = field("expiry_rules", tx("le_tue_regole_a_scadenza"),
+    tx("una_per_riga_testo_giorni", scart),
+    el("textarea", { value: (s.expiry_rules || []).map((r) => `${r.match} | ${r.days}`).join("\n"), placeholder: tx("testo_giorni"), style: "min-height:70px" }));
 
   // --- Elenchi ---
   const lists = el("div", { class: "row" },
-    field("personal_domains", "Posta personale", "Chi scrive da questi servizi è una persona (gmail, outlook…). Basta il nome: vale per .it, .com, ecc.", linesBox(s.personal_domains)),
-    field("people_domains", "Domini di persone", "Scuole, università, aziende: chi scrive da qui è una persona. Es.: miauniversita.it, .edu", linesBox(s.people_domains)),
-    field("keep_words", "Parole da non buttare", `Nelle mail vecchie, chi le ha nell'oggetto o nel testo resta in ${LABELS.importante}.`, linesBox(s.keep_words)),
-    field("travel_senders", "Mittenti di viaggi", "Compagnie di treni, voli e bus (per la regola dei viaggi).", linesBox(s.travel_senders)));
+    field("personal_domains", tx("posta_personale"), tx("chi_scrive_da_questi_servizi"), linesBox(s.personal_domains)),
+    field("people_domains", tx("domini_di_persone"), tx("scuole_universita_aziende_chi_scrive"), linesBox(s.people_domains)),
+    field("keep_words", tx("parole_da_non_buttare"), tx("nelle_mail_vecchie_chi_le", LABELS.importante), linesBox(s.keep_words)),
+    field("travel_senders", tx("mittenti_di_viaggi"), tx("compagnie_di_treni_voli_e"), linesBox(s.travel_senders)));
 
   // --- Quando applichi ---
   const boxes = (key) => pickable().map((k) =>
@@ -796,69 +803,69 @@ async function renderSettings() {
   const checked = (list) => list.map((b) => b.querySelector("input")).filter((i) => i.checked).map((i) => i.value);
 
   const page = el("div", { class: "settings-page" },
-    section("smista", "Chi smista le mail", "regole, AI sul PC o Claude",
-      field("provider_", "Modalità", "I mittenti fissi e le regole automatiche valgono sempre, qualunque modalità scegli.", providerSel), providerHint, ollamaBox, claudeBox, rulesField),
-    section("categorie", "Categorie", "accendile, rinominale, spiega all'AI cosa ci va",
-      el("small", {}, `Una categoria spenta non compare e le sue mail vanno in quella più vicina. ${LABELS.importante} e ${LABELS.spazzatura} sono sempre accese. ` +
-        "Se cambi un'etichetta, al salvataggio la rinomino anche in Gmail (le mail la seguono)."),
-      el("label", { class: "check" }, "Cartella delle etichette in Gmail:", prefixInput),
-      el("div", { class: "cat-head" }, el("span"), el("span"), el("span", {}, "Nome"), el("span", {}, "Etichetta Gmail"), el("span", {}, "Cosa ci va (lo legge l'AI)")),
+    section("smista", tx("chi_smista_le_mail"), tx("regole_ai_sul_pc_o"),
+      field("provider_", tx("modalita"), tx("i_mittenti_fissi_e_le"), providerSel), providerHint, ollamaBox, claudeBox, rulesField),
+    section("categorie", tx("categorie"), tx("accendile_rinominale_spiega_all_ai"),
+      el("small", {}, tx("una_categoria_spenta_non_compare", LABELS.importante, LABELS.spazzatura) +
+        tx("se_cambi_un_etichetta_al")),
+      el("label", { class: "check" }, tx("cartella_delle_etichette_in_gmail"), prefixInput),
+      el("div", { class: "cat-head" }, el("span"), el("span"), el("span", {}, tx("nome")), el("span", {}, tx("etichetta_gmail")), el("span", {}, tx("cosa_ci_va_lo_legge_2"))),
       el("div", { class: "cat-table" }, catRows.map((r) => r.on.closest(".cat-row")))),
-    section("mittenti", "Mittenti fissi", "sempre nella stessa categoria",
-      el("small", {}, "Uno per riga: indirizzo intero o un pezzo (es. @miabanca.it); * vale per qualsiasi testo. Si riempiono anche spuntando “ricorda il mittente” su una mail."),
+    section("mittenti", tx("mittenti_fissi"), tx("sempre_nella_stessa_categoria"),
+      el("small", {}, tx("uno_per_riga_indirizzo_intero")),
       el("div", { class: "senders" }, senderBoxes.map(([, box]) => box))),
-    section("regole", "Regole automatiche", "senza AI, gratis: spegni quelle che non vuoi", rulesList, expiryField),
-    section("elenchi", "Elenchi usati dalle regole", "posta personale, parole da tenere, viaggi", lists),
-    section("applica", "Quando applichi", "archiviare, segnare come lette",
-      el("label", {}, "Archivia anche (toglie da Posta in arrivo, non cancella)", el("div", { class: "checks" }, archiveBoxes), archiveOldButton()),
-      el("label", {}, "Segna come lette", el("small", {}, `Togli la spunta dove vuoi che restino in grassetto in Gmail, per esempio ${LABELS.importante}.`), el("div", { class: "checks" }, readBoxes)),
+    section("regole", tx("regole_automatiche"), tx("senza_ai_gratis_spegni_quelle"), rulesList, expiryField),
+    section("elenchi", tx("elenchi_usati_dalle_regole"), tx("posta_personale_parole_da_tenere"), lists),
+    section("applica", tx("quando_applichi"), tx("archiviare_segnare_come_lette"),
+      el("label", {}, tx("archivia_anche_toglie_da_posta"), el("div", { class: "checks" }, archiveBoxes), archiveOldButton()),
+      el("label", {}, tx("segna_come_lette"), el("small", {}, tx("togli_la_spunta_dove_vuoi", LABELS.importante)), el("div", { class: "checks" }, readBoxes)),
       el("label", { class: "check" }, f.auto_apply = el("input", { type: "checkbox", checked: s.auto_apply }),
-        "Applica in automatico dopo ogni controllo (sconsigliato finché non ti fidi delle classificazioni)")),
-    section("pulizia", "Pulizia automatica", "Cestino dopo N giorni", cleanupSection(s, cleanupInputs),
-      field("protect_words", "Parole protette", "Le mail con una di queste parole nell'oggetto non vanno mai nel Cestino da sole (tranne quelle che hai scartato tu, a mano).",
+        tx("applica_in_automatico_dopo_ogni"))),
+    section("pulizia", tx("pulizia_automatica"), tx("cestino_dopo_n_giorni"), cleanupSection(s, cleanupInputs),
+      field("protect_words", tx("parole_protette"), tx("le_mail_con_una_di"),
         linesBox(s.protect_words, { style: "min-height:80px" }))),
-    section("avanzate", "Avanzate", "ricerca Gmail, arretrato",
+    section("avanzate", tx("avanzate"), tx("ricerca_gmail_arretrato"),
       el("div", { class: "row" },
-        field("query", "Quali mail controllare", "Ricerca Gmail. Edvige aggiunge da sola: senza etichetta Edvige, e il periodo scelto nei filtri", el("input", { type: "text", value: s.query })),
-        field("max_per_sync", "Massimo mail per controllo", null, el("input", { type: "number", min: 1, max: 500, value: s.max_per_sync }))),
+        field("query", tx("quali_mail_controllare"), tx("ricerca_gmail_edvige_aggiunge_da"), el("input", { type: "text", value: s.query })),
+        field("max_per_sync", tx("massimo_mail_per_controllo"), null, el("input", { type: "number", min: 1, max: 500, value: s.max_per_sync }))),
       el("div", { style: "display:grid;gap:6px" },
-        el("b", {}, "Arretrato"),
-        el("small", {}, "Legge TUTTE le mail non lette della Posta in arrivo e le smista con le sole regole (circa 20–30 minuti per 3.000 mail). " +
-          "Non cambia niente in Gmail finché non premi “Applica”."),
+        el("b", {}, tx("arretrato")),
+        el("small", {}, tx("legge_tutte_le_mail_non") +
+          tx("non_cambia_niente_in_gmail")),
         el("div", {}, el("button", { onclick: async () => {
-          if (!confirm("Avvio lo smaltimento dell'arretrato? Può durare una mezz'ora; puoi continuare a usare il PC.")) return;
+          if (!confirm(tx("avvio_lo_smaltimento_dell_arretrato"))) return;
           await api("/api/sync", { method: "POST", body: JSON.stringify({ mode: "arretrato" }) }); pollSync();
-        } }, "Smaltisci l'arretrato (tutte le non lette)"))),
+        } }, tx("smaltisci_l_arretrato_tutte_le")))),
       el("div", { style: "display:grid;gap:6px" },
-        el("b", {}, "Ricollega Gmail"),
-        el("small", {}, "Rifà l'accesso a Google da capo: serve se l'accesso è scaduto, dopo aver pubblicato l'app su Google Cloud o per cambiare account."),
+        el("b", {}, tx("ricollega_gmail")),
+        el("small", {}, tx("rifa_l_accesso_a_google")),
         el("div", {}, el("button", { onclick: async (e) => {
-          if (!confirm("Si apre il browser per accedere di nuovo a Google. Continuo?")) return;
-          const b = e.target; b.disabled = true; b.textContent = "Aspetto che tu finisca nel browser…";
-          try { const r = await api("/api/setup/login", { method: "POST", body: JSON.stringify({ reset: true }) }); alert("Fatto: collegata a " + r.email + "."); }
-          catch (err) { alert("Accesso non riuscito (resta quello di prima): " + err.message); }
-          finally { b.disabled = false; b.textContent = "Ricollega Gmail"; }
-        } }, "Ricollega Gmail"))),
+          if (!confirm(tx("si_apre_il_browser_per"))) return;
+          const b = e.target; b.disabled = true; b.textContent = tx("aspetto_che_tu_finisca_nel");
+          try { const r = await api("/api/setup/login", { method: "POST", body: JSON.stringify({ reset: true }) }); alert(tx("fatto_collegata_a") + r.email + "."); }
+          catch (err) { alert(tx("accesso_non_riuscito_resta_quello") + err.message); }
+          finally { b.disabled = false; b.textContent = tx("ricollega_gmail"); }
+        } }, tx("ricollega_gmail")))),
       el("div", { style: "display:grid;gap:6px" },
-        el("b", {}, "Spegni Edvige"),
-        el("small", {}, "Edvige gira in sottofondo. La riaccendi con il collegamento “Edvige Sort” sul Desktop."),
+        el("b", {}, tx("spegni_edvige")),
+        el("small", {}, tx("edvige_gira_in_sottofondo_la")),
         el("div", {}, el("button", { onclick: async () => {
-          if (!confirm("Spengo Edvige? Questa pagina smetterà di funzionare finché non la riapri.")) return;
+          if (!confirm(tx("spengo_edvige_questa_pagina_smettera"))) return;
           const r = await api("/api/shutdown", { method: "POST" });
           if (r.error) return alert(r.error);
-          document.body.replaceChildren(el("div", { class: "setup", style: "margin:60px auto" }, el("h2", {}, "🦉 Edvige è spenta"),
-            el("p", {}, "Per riaprirla usa il collegamento “Edvige Sort” sul Desktop o nel menu Start.")));
-        } }, "Spegni Edvige")))),
+          document.body.replaceChildren(el("div", { class: "setup", style: "margin:60px auto" }, el("h2", {}, tx("edvige_e_spenta")),
+            el("p", {}, tx("per_riaprirla_usa_il_collegamento"))));
+        } }, tx("spegni_edvige"))))),
     el("div", { class: "savebar" },
-      el("button", { class: "primary", onclick: save }, "Salva"),
+      el("button", { class: "primary", onclick: save }, tx("salva")),
       el("button", { onclick: async () => { if (await save()) { await api("/api/sync", { method: "POST", body: JSON.stringify({ reclassify: true }) }); pollSync(); } },
-                     title: "Rifà le proposte non ancora applicate con le impostazioni attuali (le tue correzioni manuali restano)" }, "Salva e riclassifica"),
+                     title: tx("rifa_le_proposte_non_ancora") }, tx("salva_e_riclassifica")),
       saved));
 
   async function save() {
     const renames = catRows.filter((r) => r.label.value.trim() && r.label.value.trim() !== cats[r.k].label)
       .map((r) => `${cats[r.k].label} → ${r.label.value.trim()}`);
-    if (renames.length && !confirm(`Rinomino anche in Gmail queste etichette?\n\n${renames.join("\n")}\n\nLe mail restano dove sono, cambia solo il nome.`)) return false;
+    if (renames.length && !confirm(tx("rinomino_anche_in_gmail_queste", renames.join("\n")))) return false;
     const r = await api("/api/settings", { method: "POST", body: JSON.stringify({
       rules: f.rules.value, provider: providerSel.value, ollama_model: f.ollama_model.value.trim(), model: f.model.value.trim(), effort: f.effort.value,
       categories: Object.fromEntries(catRows.map((r) => [r.k, { enabled: r.on.checked, name: r.name.value.trim(), label: r.label.value.trim(),
@@ -881,16 +888,16 @@ async function renderSettings() {
       protect_words: splitLines(f.protect_words.value),
       query: f.query.value, max_per_sync: parseInt(f.max_per_sync.value, 10) || 30,
     }) });
-    const errors = (r._renamed || []).filter((x) => x.includes("errore"));
-    if (errors.length) alert("Etichette non rinominate in Gmail:\n" + errors.join("\n"));
-    saved.textContent = "Salvato ✓" + (r._updated ? ` · ${r._updated} proposte aggiornate` : "");
+    const errors = r._rename_errors || [];
+    if (errors.length) alert(tx("etichette_non_rinominate_in_gmail") + errors.join("\n"));
+    saved.textContent = tx("salvato") + (r._updated ? tx("proposte_aggiornate", r._updated) : "");
     setTimeout(() => (saved.textContent = ""), 3000);
     renderNav();
     if (renames.length) renderSettings();
     return true;
   }
 
-  $("#content").replaceChildren(el("div", { class: "toolbar" }, el("h2", {}, "Impostazioni e regole")), page);
+  $("#content").replaceChildren(el("div", { class: "toolbar" }, el("h2", {}, tx("impostazioni_e_regole"))), page);
 }
 
 // ---------- primo avvio: collegare Gmail ----------
@@ -898,7 +905,7 @@ async function renderSetup(st) {
   const link = (href, text) => el("a", { href, target: "_blank", rel: "noopener" }, text);
   const msg = el("p", { class: "setup-msg" });
   const fileInput = el("input", { type: "file", accept: ".json,application/json", onchange: upload });
-  const loginBtn = el("button", { class: "primary", disabled: !st.credentials, onclick: login }, "Accedi a Google");
+  const loginBtn = el("button", { class: "primary", disabled: !st.credentials, onclick: login }, tx("accedi_a_google"));
   const done = (ok) => (ok ? "✅ " : "");
   async function upload() {
     const fd = new FormData(); fd.append("file", fileInput.files[0]);
@@ -907,41 +914,41 @@ async function renderSetup(st) {
     st.credentials = true; renderSetup(st);
   }
   async function login() {
-    loginBtn.disabled = true; loginBtn.textContent = "Aspetto che tu finisca nel browser…";
-    msg.textContent = "Si è aperta una pagina di Google: accedi e accetta. Torna qui quando hai finito.";
+    loginBtn.disabled = true; loginBtn.textContent = tx("aspetto_che_tu_finisca_nel");
+    msg.textContent = tx("si_e_aperta_una_pagina");
     try {
       const r = await api("/api/setup/login", { method: "POST" });
       $("#content").replaceChildren(el("div", { class: "setup" },
-        el("h2", {}, "🦉 Fatto!"),
-        el("p", {}, `Edvige è collegata a ${r.email}. Ora premi “Controlla nuove mail” in alto: Edvige propone una categoria per ogni mail, ` +
-          "e in Gmail non cambia niente finché non premi “Applica”."),
-        el("p", {}, "Prima, se vuoi, dai un'occhiata alle Impostazioni: lì scegli le categorie e chi smista le mail."),
-        el("div", {}, el("button", { class: "primary", onclick: () => go("importante") }, "Inizia"), " ",
-          el("button", { onclick: () => go("impostazioni") }, "Apri le Impostazioni"))));
+        el("h2", {}, tx("fatto")),
+        el("p", {}, tx("edvige_e_collegata_a_ora", r.email) +
+          tx("e_in_gmail_non_cambia")),
+        el("p", {}, tx("prima_se_vuoi_dai_un")),
+        el("div", {}, el("button", { class: "primary", onclick: () => go("importante") }, tx("inizia")), " ",
+          el("button", { onclick: () => go("impostazioni") }, tx("apri_le_impostazioni")))));
     } catch (e) {
-      msg.textContent = "⚠️ Accesso non riuscito: " + e.message;
-      loginBtn.disabled = false; loginBtn.textContent = "Riprova";
+      msg.textContent = tx("accesso_non_riuscito") + e.message;
+      loginBtn.disabled = false; loginBtn.textContent = tx("riprova");
     }
   }
   $("#nav").replaceChildren();
   $("#syncBtn").hidden = true;  // prima si collega Gmail
   $("#content").replaceChildren(el("div", { class: "setup" },
-    el("h2", {}, "Benvenuto in Edvige 🦉"),
-    el("p", {}, "Per leggere la tua posta, Google chiede che il programma sia registrato come “app”. Te la crei tu, gratis, e la usi solo tu: " +
-      "ci vogliono circa 10 minuti, una volta sola."),
-    el("h3", {}, done(st.credentials) + "1. Crea la tua app su Google Cloud"),
+    el("h2", {}, tx("benvenuto_in_edvige")),
+    el("p", {}, tx("per_leggere_la_tua_posta") +
+      tx("ci_vogliono_circa_10_minuti")),
+    el("h3", {}, done(st.credentials) + tx("1_crea_la_tua_app")),
     el("ol", {},
-      el("li", {}, link("https://console.cloud.google.com/projectcreate", "Crea un progetto"), " con il nome che vuoi (es. Edvige Sort). Se è la prima volta, accetta i termini di Google Cloud."),
-      el("li", {}, link("https://console.cloud.google.com/apis/library/gmail.googleapis.com", "Abilita la Gmail API"), ": controlla in alto che sia selezionato il progetto appena creato e premi “Abilita”."),
-      el("li", {}, link("https://console.cloud.google.com/auth/overview", "Configura la schermata di consenso"), ": “Inizia”, nome app Edvige Sort, la tua email come assistenza e come contatto, pubblico ", el("b", {}, "Esterno"), "."),
-      el("li", {}, "Nella sezione ", link("https://console.cloud.google.com/auth/audience", "Pubblico"), ", sotto “Utenti di prova”, aggiungi ", el("b", {}, "il tuo indirizzo Gmail"), "."),
-      el("li", {}, link("https://console.cloud.google.com/auth/clients/create", "Crea un client"), " di tipo ", el("b", {}, "App desktop"), ", poi premi “Scarica JSON”.")),
-    el("h3", {}, done(st.credentials) + "2. Dai a Edvige il file scaricato"),
-    st.credentials ? el("p", {}, "File ricevuto. (Per cambiarlo, scegline un altro.)") : null,
+      el("li", {}, link("https://console.cloud.google.com/projectcreate", tx("crea_un_progetto")), tx("con_il_nome_che_vuoi")),
+      el("li", {}, link("https://console.cloud.google.com/apis/library/gmail.googleapis.com", tx("abilita_la_gmail_api")), tx("controlla_in_alto_che_sia")),
+      el("li", {}, link("https://console.cloud.google.com/auth/overview", tx("configura_la_schermata_di_consenso")), tx("inizia_nome_app_edvige_sort"), el("b", {}, tx("esterno")), "."),
+      el("li", {}, tx("nella_sezione"), link("https://console.cloud.google.com/auth/audience", tx("pubblico")), tx("sotto_utenti_di_prova_aggiungi"), el("b", {}, tx("il_tuo_indirizzo_gmail")), "."),
+      el("li", {}, link("https://console.cloud.google.com/auth/clients/create", tx("crea_un_client")), tx("di_tipo"), el("b", {}, tx("app_desktop")), tx("poi_premi_scarica_json"))),
+    el("h3", {}, done(st.credentials) + tx("2_dai_a_edvige_il")),
+    st.credentials ? el("p", {}, tx("file_ricevuto_per_cambiarlo_scegline")) : null,
     el("p", {}, fileInput),
-    el("h3", {}, "3. Accedi con il tuo account Google"),
-    el("p", {}, "Si apre il browser. Google avviserà che l'app “non è verificata”: è normale, perché è la tua. Premi ",
-      el("b", {}, "Avanzate → Vai a Edvige Sort"), " e accetta. Edvige chiede solo di leggere e mettere etichette: non può cancellare definitivamente niente."),
+    el("h3", {}, tx("3_accedi_con_il_tuo")),
+    el("p", {}, tx("si_apre_il_browser_google"),
+      el("b", {}, tx("avanzate_vai_a_edvige_sort")), tx("e_accetta_edvige_chiede_solo")),
     el("p", {}, loginBtn),
     msg));
 }

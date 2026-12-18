@@ -12,26 +12,13 @@ SETTINGS_PATH = DATA_DIR / "settings.json"
 MANUAL_ONLY = ("pagamenti_plus", "conversazioni")
 # Sempre accese: servono come ripiego per le categorie spente
 REQUIRED = ("importante", "spazzatura")
-CATEGORIES = {
-    "importante": {"name": "Importanti", "label": "Edvige/Importante", "enabled": True,
-                   "description": "Richiede attenzione o un'azione: persone reali che scrivono a me, bollette o pagamenti da fare, scadenze, solleciti, documenti, sanità, codici e avvisi di sicurezza."},
-    "lavoro": {"name": "Lavoro", "label": "Edvige/Lavoro", "enabled": False,
-               "description": "Ricerca di lavoro e lavoro: colloqui, candidature, recruiter e selezionatori che scrivono a me, proposte di assunzione, contratti di lavoro, buste paga e CU, comunicazioni del datore di lavoro. NON le notifiche automatiche di LinkedIn/Indeed né gli annunci di lavoro inviati a tutti."},
-    "pagamenti": {"name": "Pagamenti", "label": "Edvige/Pagamenti", "enabled": True,
-                  "description": "Movimenti di denaro già avvenuti, da tenere come promemoria: ricevute, pagamenti inviati o ricevuti, bonifici, addebiti e accrediti, rimborsi, fatture già pagate, estratti conto. NON pubblicità di banche o finanziamenti."},
-    # Assegnata solo dall'importo (mai dall'AI): pagamenti sopra la soglia "plus_threshold"
-    "pagamenti_plus": {"name": "Pagamenti Plus", "label": "Edvige/Pagamenti Plus", "enabled": False,
-                       "description": "Pagamenti, ricevute e fatture sopra la soglia di importo."},
-    "da_leggere": {"name": "Da leggere", "label": "Edvige/Da leggere", "enabled": True,
-                   "description": "Utile ma non urgente: conferme d'ordine, spedizioni, iscrizioni, notifiche di servizi che uso davvero."},
-    "newsletter": {"name": "Newsletter", "label": "Edvige/Newsletter", "enabled": True,
-                   "description": "Newsletter, aggiornamenti periodici, contenuti a cui mi sono iscritto."},
-    # Messa solo da te, a mano (mai dall'AI né dalle regole): vecchie conversazioni da tenere per ricordo
-    "conversazioni": {"name": "Conversazioni", "label": "Edvige/Conversazioni", "enabled": False,
-                      "description": "Vecchie conversazioni tenute per ricordo."},
-    "spazzatura": {"name": "Scartate", "label": "Edvige/Scartate", "enabled": True,
-                   "description": "Pubblicità, promozioni, offerte, notifiche social, spam, roba che non leggerò mai."},
-}
+# Nome, etichetta Gmail e descrizione per l'AI stanno nel file della lingua (lingua/it.json, "categorie")
+from lingua import TESTI as _TESTI
+_ENABLED = {"importante": True, "lavoro": False, "pagamenti": True, "pagamenti_plus": False,
+            "da_leggere": True, "newsletter": True, "conversazioni": False, "spazzatura": True}
+CATEGORIES = {key: {"name": _TESTI["categorie"][key]["name"], "label": _TESTI["categorie"][key]["label"],
+                    "enabled": on, "description": _TESTI["categorie"][key]["description"]}
+              for key, on in _ENABLED.items()}
 # Dove finisce una mail se la sua categoria è spenta
 FALLBACK = {"lavoro": "importante", "pagamenti_plus": "pagamenti", "pagamenti": "da_leggere",
             "da_leggere": "importante", "newsletter": "spazzatura", "conversazioni": "importante"}

@@ -10,6 +10,7 @@ from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
 
 from config import BASE_DIR, DATA_DIR
+from lingua import tx
 
 # gmail.modify permette di leggere e cambiare etichette, NON di cancellare definitivamente.
 SCOPES = ["https://www.googleapis.com/auth/gmail.modify"]
@@ -46,14 +47,13 @@ class GmailClient:
                 creds.refresh(Request())
             except Exception:
                 if not interactive:
-                    raise RuntimeError("L'accesso a Gmail è scaduto: apri Edvige e rifai il login.")
+                    raise RuntimeError(tx("gmail_scaduto"))
                 creds = None
         if not (creds and creds.valid):
             if not interactive:
-                raise RuntimeError("Serve un nuovo login a Gmail: apri Edvige e rifai il login.")
+                raise RuntimeError(tx("gmail_nuovo_login"))
             if not CREDENTIALS_PATH.exists():
-                raise FileNotFoundError(
-                    "Manca credentials.json nella cartella di Edvige. Vedi LEGGIMI.md, passo 1.")
+                raise FileNotFoundError(tx("manca_credentials"))
             flow = InstalledAppFlow.from_client_secrets_file(str(CREDENTIALS_PATH), SCOPES)
             creds = flow.run_local_server(port=0)  # apre il browser per il consenso Google
         DATA_DIR.mkdir(exist_ok=True)

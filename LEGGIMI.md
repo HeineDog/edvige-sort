@@ -196,6 +196,15 @@ Per toglierla: `.\attiva_pulizia.ps1 -Disattiva`. Per una prova senza toccare ni
   mittente, oggetto e i primi 4000 caratteri del testo. Il database, le impostazioni e l'accesso a
   Google restano sempre in `data/` sul tuo PC. Informativa completa: `docs/privacy.html`.
 
+## Lingua
+
+Tutti i testi dell'interfaccia, i messaggi e i nomi delle categorie stanno in **`lingua/it.json`**.
+Per tradurre Edvige copia il file con il codice della lingua (es. `lingua/en.json`), traduci i valori
+(non le chiavi) e scegli la lingua aggiungendo `"lingua": "en"` in `data/settings.json`; poi riavvia
+Edvige. I testi che mancano restano in italiano. `{0}`, `{1}`… sono i pezzi che Edvige inserisce al
+loro posto (numeri, nomi). Le regole automatiche invece cercano parole italiane nelle mail
+("bolletta", "scadenza"…): per un'altra lingua vanno adattate in `classifier.py`.
+
 ## File
 
 | File | Cosa contiene |
@@ -210,5 +219,6 @@ Per toglierla: `.\attiva_pulizia.ps1 -Disattiva`. Per una prova senza toccare ni
 | `db.py` | database locale SQLite (`data/mail.db`) |
 | `demo.py` | mail finte per `--demo` |
 | `static/` | l'interfaccia e l'icona |
+| `lingua/it.json`, `lingua.py` | i testi in italiano e il loro caricamento |
 | `docs/` | home page e informativa sulla privacy (per Google) |
 | `credentials.json`, `data/` | **segreti e dati personali: non condividerli** |

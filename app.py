@@ -16,6 +16,7 @@ from flask import Flask, jsonify, request, send_from_directory
 
 import config
 import db
+from lingua import tx
 from classifier import Classifier, final_rules, plus_rule, event_rule, offer_rule, expiry_rule, login_rule, sender_rule, job_rule, photo_rule, old_ai_rule
 from config import BASE_DIR, CATEGORIES, all_labels, categories, label_of, load_settings, name_of, save_settings
 
@@ -99,7 +100,7 @@ def run_sync(mode: str = "nuove", opts: dict | None = None):
                     db.save_classification(m["id"], *final_rules(m, *hit, settings), "regola")
             new_ids = [m["id"] for m in pending if not sender_rule(m["sender"], settings)]
         else:
-            sync_state["message"] = "Cerco le mail in Gmail..."
+            sync_state["message"] = tx("cerco_mail")
             if mode == "arretrato":
                 seen = db.known_ids()
                 new_ids = [i for i in g.list_ids(BACKLOG_QUERY, BACKLOG_LIMIT) if i not in seen]
@@ -143,7 +144,7 @@ def run_sync(mode: str = "nuove", opts: dict | None = None):
                 mail, result = fut.result()
                 try:
                     if result is None:
-                        raise RuntimeError("classificazione non riuscita")
+                        raise RuntimeError(tx("classificazione_non_riuscita"))
                     db.save_email(mail, *result)
                     if settings["auto_apply"]:
                         apply_one(mail["id"])
@@ -156,18 +157,19 @@ def run_sync(mode: str = "nuove", opts: dict | None = None):
                 # Il tempo che manca va a parte: in pagina si mostra prima dell'oggetto, così non viene tagliato
                 if left and sync_state["done"] >= 5:
                     mins = left / rate / 60
-                    sync_state["eta"] = f"mancano ~{round(mins)} min" if mins >= 1.5 else "manca meno di 1 min" if mins < 1 else "manca ~1 min"
+                    sync_state["eta"] = tx("mancano_min", round(mins)) if mins >= 1.5 else tx("manca_meno_di_1_min") if mins < 1 else tx("manca_1_min")
                 sync_state["message"] = mail["subject"][:60]
             sync_state["done"] = start + len(chunk)
             # Gmail concede circa 3000 letture al minuto: almeno ~1,1 s per pacchetto da 50
             time.sleep(max(0.0, 1.1 - (time.monotonic() - t0)))
         pool.shutdown()
         sync_state["eta"] = ""
-        sync_state["message"] = "Controllo quali mail sono ancora non lette..."
+        sync_state["message"] = tx("controllo_non_lette")
         refresh_unread()
-        what = {"riclassifica": "riclassificate", "ai": "ripassate dall'AI" if settings["provider"] != "regole" else "ripassate con le regole", "arretrato": "dell'arretrato classificate"}.get(mode, "nuove classificate")
-        sync_state["message"] = (f"Interrotto: {sync_state['done']} mail su {len(new_ids)} fatte." if stop_requested.is_set()
-                                 else f"Fatto: {len(new_ids)} mail {what}.") + (f" ({errors} saltate per errore)" if errors else "")
+        what = {"riclassifica": tx("fatto_riclassificate"), "ai": tx("fatto_ripassate_ai") if settings["provider"] != "regole" else tx("fatto_ripassate_regole"),
+                "arretrato": tx("fatto_arretrato")}.get(mode, tx("fatto_nuove"))
+        sync_state["message"] = (tx("interrotto", sync_state['done'], len(new_ids)) if stop_requested.is_set()
+                                 else tx("fatto", len(new_ids), what)) + (tx("saltate_per_errore", errors) if errors else "")
     except Exception as e:  # mostrato nell'interfaccia
         traceback.print_exc()
         sync_state["error"] = f"{type(e).__name__}: {e}"
@@ -233,7 +235,7 @@ def ai_estimate():
 @app.post("/api/sync/stop")
 def stop_sync():
     stop_requested.set()
-    sync_state["message"] = "Mi fermo appena finito il gruppo di mail in corso..."
+    sync_state["message"] = tx("mi_fermo")
     return jsonify(sync_state)
 
 
@@ -308,10 +310,10 @@ def change_category(mail_id):
     body = request.get_json(force=True)
     category = body.get("category")
     if category not in CATEGORIES:
-        return jsonify({"error": "categoria non valida"}), 400
+        return jsonify({"error": tx("categoria_non_valida")}), 400
     mail = db.get_email(mail_id)
     if not mail:
-        return jsonify({"error": "mail non trovata"}), 404
+        return jsonify({"error": tx("mail_non_trovata")}), 404
     db.set_category(mail_id, category)
 
     # "Ricorda questo mittente": lo mette nella lista di questa categoria e lo toglie dalle altre
@@ -333,7 +335,7 @@ def change_category_many():
     body = request.get_json(force=True)
     category, ids = body.get("category"), body.get("ids") or []
     if category not in CATEGORIES:
-        return jsonify({"error": "categoria non valida"}), 400
+        return jsonify({"error": tx("categoria_non_valida")}), 400
     for mail_id in ids:
         db.set_category(mail_id, category)
     return jsonify({"moved": len(ids)})
@@ -428,14 +430,14 @@ def set_sender():
     body = request.get_json(force=True)
     address, category = (body.get("address") or "").strip().lower(), body.get("category")
     if not address or category not in CATEGORIES:
-        return jsonify({"error": "dati non validi"}), 400
+        return jsonify({"error": tx("dati_non_validi")}), 400
     settings = load_settings()
     rules = settings["sender_rules"]
     for cat in rules:
         rules[cat] = [p for p in rules[cat] if p != address]
     rules[category].append(address)
     save_settings({"sender_rules": rules})
-    reason = f"Mittente nella tua lista “{name_of(settings, category)}” ({address})."
+    reason = tx("mittente_nella_lista", name_of(settings, category), address)
     moved = 0
     for m in db.list_emails(status="proposta"):
         if _address(m["sender"]) == address:
@@ -518,15 +520,15 @@ def set_settings():
     before = {k: c["label"] for k, c in categories(load_settings()).items()}
     settings = save_settings(request.get_json(force=True))
     # Etichetta di una categoria cambiata: la si rinomina anche in Gmail, così le mail la seguono
-    renamed = []
+    renamed, rename_errors = [], []
     for key, c in categories(settings).items():
         if before.get(key) and c["label"] != before[key] and not DEMO:
             try:
                 if gmail().rename_label(before[key], c["label"]):
                     renamed.append(f"{before[key]} → {c['label']}")
             except Exception as e:
-                renamed.append(f"{before[key]}: errore ({e})")
-    settings["_renamed"] = renamed
+                rename_errors.append(f"{before[key]}: {e}")
+    settings["_renamed"], settings["_rename_errors"] = renamed, rename_errors
     settings["_updated"] = apply_sender_rules()  # quante proposte sono cambiate grazie alle liste
     return jsonify(settings)
 
@@ -547,11 +549,11 @@ def setup_credentials():
     try:
         data = json.loads(f.read().decode("utf-8-sig"))
     except Exception:
-        return jsonify({"error": "Non riesco a leggere il file: deve essere il .json scaricato da Google."}), 400
+        return jsonify({"error": tx("file_illeggibile")}), 400
     info = data.get("installed") if isinstance(data, dict) else None
     if not info or not info.get("client_id") or not info.get("client_secret"):
-        kind = "«Applicazione web»" if isinstance(data, dict) and "web" in data else "un altro tipo"
-        return jsonify({"error": f"Questo file è di {kind}: serve quello di un client di tipo «App desktop»."}), 400
+        kind = tx("tipo_app_web") if isinstance(data, dict) and "web" in data else tx("tipo_altro")
+        return jsonify({"error": tx("file_tipo_sbagliato", kind)}), 400
     CREDENTIALS_PATH.write_text(json.dumps(data), encoding="utf-8")
     return jsonify({"ok": True})
 
@@ -562,7 +564,7 @@ def setup_login():
     global _gmail
     from gmail_client import TOKEN_PATH
     if sync_state["running"]:
-        return jsonify({"error": "Sta lavorando sulle mail: interrompi o aspetta che finisca."}), 409
+        return jsonify({"error": tx("sta_lavorando")}), 409
     old = TOKEN_PATH.read_bytes() if TOKEN_PATH.exists() else None
     if (request.get_json(silent=True) or {}).get("reset") and old:
         TOKEN_PATH.unlink()          # "Ricollega Gmail": si rifà l'accesso da capo
@@ -581,9 +583,17 @@ def setup_login():
 def shutdown():
     """Spegne Edvige (gira in sottofondo, senza finestre da chiudere)."""
     if sync_state["running"]:
-        return jsonify({"error": "Sta lavorando sulle mail: interrompi o aspetta che finisca."}), 409
+        return jsonify({"error": tx("sta_lavorando")}), 409
     threading.Timer(0.5, lambda: os._exit(0)).start()
     return jsonify({"ok": True})
+
+
+@app.get("/lingua.js")
+def lingua_js():
+    """I testi dell'interfaccia nella lingua scelta (lingua/<codice>.json)."""
+    from lingua import TESTI
+    body = "window.TESTI = " + json.dumps(TESTI.get("interfaccia", {}), ensure_ascii=False) + ";"
+    return app.response_class(body, mimetype="application/javascript")
 
 
 @app.get("/")
@@ -599,7 +609,7 @@ PER_MESSAGE = re.compile(r"^msg-[0-9a-f]+\.\d+@")
 def _name(sender: str) -> str:
     address = _address(sender)
     if address.startswith("msg-*@"):
-        return "Messaggi " + address.split("@")[1].split(".")[0].capitalize()
+        return tx("messaggi_di", address.split("@")[1].split(".")[0].capitalize())
     name = sender.split("<")[0].strip().strip('"') if "<" in sender else ""
     return name or address
 
