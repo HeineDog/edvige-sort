@@ -77,41 +77,31 @@ In alternativa installa la CLI `ant` ed esegui `ant auth login`. Poi in *Imposta
 
 ---
 
-## Prova subito, senza configurare niente
+## Installazione (una volta sola)
 
-```powershell
-& "$env:USERPROFILE\.venvs\edvige\Scripts\python.exe" app.py --demo
-```
+1. Scarica la cartella di Edvige dove vuoi (per esempio `D:\Programmi\Edvige`).
+2. Doppio clic su **`Installa Edvige.bat`**. L'installatore:
+   - controlla che ci sia Python 3.10 o più nuovo e, se manca, si offre di installarlo;
+   - scarica le librerie in `.venv`, dentro la cartella di Edvige;
+   - crea il collegamento **Edvige Sort** sul Desktop e nel menu Start;
+   - chiede se far partire Edvige da sola quando accendi il PC (in sottofondo, senza finestre).
+3. Al primo avvio Edvige ti guida a **collegare Gmail**, in circa 10 minuti, una volta sola: crei la
+   tua "app" gratuita su Google Cloud, carichi il file che Google ti fa scaricare e accedi.
+   Google avviserà che l'app "non è verificata": è normale, perché è la tua. Premi
+   *Avanzate → Vai a Edvige Sort*. Il permesso richiesto è `gmail.modify`: leggere e mettere
+   etichette, senza poter cancellare definitivamente.
 
-Apri http://127.0.0.1:5055: vedi 10 mail finte al posto della tua Gmail. La classificazione è quella
-vera, con la modalità scelta in Impostazioni.
-
----
-
-## Configurazione di Gmail (una volta sola, circa 10 minuti)
-
-Google non permette a un programma di leggere la tua posta senza una "app" registrata. Te la crei tu,
-gratis, e la usi solo tu:
-
-1. Vai su https://console.cloud.google.com/ e crea un nuovo progetto (es. "Edvige Sort").
-2. **API e servizi → Libreria**: cerca **Gmail API** e premi *Abilita*.
-3. **Schermata consenso OAuth / Google Auth Platform**:
-   - tipo utente **Esterno**, nome app `Edvige Sort`, la tua email come contatto;
-   - in **Pubblico → Utenti di prova** aggiungi **il tuo indirizzo Gmail**.
-4. **Client → Crea client**: tipo **App desktop**. Scarica il JSON e salvalo in questa cartella con il
-   nome **`credentials.json`**.
-
-Al primo "Controlla nuove mail" si apre il browser: accedi e accetta. Google ti avviserà che l'app
-"non è verificata". È normale, perché l'app è tua: premi *Avanzate → Vai a Edvige Sort*. Il permesso
-richiesto è `gmail.modify`: leggere e mettere etichette, senza poter cancellare definitivamente.
+L'installatore si può rilanciare quando vuoi, per esempio dopo un aggiornamento. Per togliere i
+collegamenti e l'avvio automatico: `installa.ps1 -Rimuovi` (i tuoi dati restano).
 
 ## Avvio
 
-```powershell
-& "$env:USERPROFILE\.venvs\edvige\Scripts\python.exe" app.py
-```
+Doppio clic su **Edvige Sort** (Desktop o menu Start): se Edvige è spenta la accende, poi apre la
+pagina http://127.0.0.1:5055. Edvige gira in sottofondo; per spegnerla c'è *Impostazioni → Avanzate →
+Spegni Edvige*.
 
-Poi apri http://127.0.0.1:5055 e premi **Controlla nuove mail**.
+**Prova senza Gmail:** `.venv\Scripts\pythonw.exe avvia.pyw --demo` mostra 10 mail finte. La
+classificazione è quella vera, con la modalità scelta in Impostazioni.
 
 ---
 
@@ -136,5 +126,8 @@ Poi apri http://127.0.0.1:5055 e premi **Controlla nuove mail**.
 | `config.py` | categorie e impostazioni predefinite |
 | `db.py` | database locale SQLite (`data/mail.db`) |
 | `demo.py` | mail finte per `--demo` |
+| `Installa Edvige.bat`, `installa.ps1` | installazione, collegamenti, avvio automatico |
+| `avvia.pyw` | avvio con doppio clic (o in sottofondo con `--nascosto`) |
+| `attiva_pulizia.ps1` | attiva o disattiva la pulizia giornaliera |
 | `static/index.html` | l'interfaccia |
 | `credentials.json`, `data/token.json` | **segreti: non condividerli** |

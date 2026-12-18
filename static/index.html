@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Edvige Sort</title>
+<link rel="icon" href="/static/edvige.ico">
 <style>
   :root {
     --bg: #f6f7f9; --panel: #fff; --text: #1d2330; --muted: #6b7280; --line: #e5e7eb;
@@ -63,6 +64,10 @@
   .settings .row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
   .settings .check { display: flex; flex-direction: row; gap: 8px; align-items: center; font-weight: 400; }
   .saved { color: #047857; font-size: 13px; }
+  .setup { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px 26px; max-width: 760px; line-height: 1.55; }
+  .setup h2 { margin-top: 0; } .setup h3 { font-size: 15px; margin: 20px 0 6px; }
+  .setup ol { padding-left: 22px; display: grid; gap: 6px; } .setup a { color: var(--accent); }
+  .setup-msg { color: #92400e; }
   .settings-page { display: grid; gap: 12px; max-width: 860px; }
   details.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
   details.card > summary { cursor: pointer; padding: 13px 18px; font-weight: 650; font-size: 15px; list-style: none; display: flex; gap: 10px; align-items: baseline; }
@@ -282,7 +287,7 @@ async function renderNav() {
   nav.append(el("button", { class: state.view === "impostazioni" ? "active" : "", onclick: () => go("impostazioni") }, "Impostazioni e regole"));
 }
 
-function go(view) { state.view = view; state.limit = PAGE; state.openSenders.clear(); state.picked.clear(); render(); }
+function go(view) { $("#syncBtn").hidden = false; state.view = view; state.limit = PAGE; state.openSenders.clear(); state.picked.clear(); render(); }
 
 async function render() {
   const typing = document.activeElement === searchBox;
@@ -823,7 +828,17 @@ async function renderSettings() {
         el("div", {}, el("button", { onclick: async () => {
           if (!confirm("Avvio lo smaltimento dell'arretrato? Può durare una mezz'ora; puoi continuare a usare il PC.")) return;
           await api("/api/sync", { method: "POST", body: JSON.stringify({ mode: "arretrato" }) }); pollSync();
-        } }, "Smaltisci l'arretrato (tutte le non lette)")))),
+        } }, "Smaltisci l'arretrato (tutte le non lette)"))),
+      el("div", { style: "display:grid;gap:6px" },
+        el("b", {}, "Spegni Edvige"),
+        el("small", {}, "Edvige gira in sottofondo. La riaccendi con il collegamento “Edvige Sort” sul Desktop."),
+        el("div", {}, el("button", { onclick: async () => {
+          if (!confirm("Spengo Edvige? Questa pagina smetterà di funzionare finché non la riapri.")) return;
+          const r = await api("/api/shutdown", { method: "POST" });
+          if (r.error) return alert(r.error);
+          document.body.replaceChildren(el("div", { class: "setup", style: "margin:60px auto" }, el("h2", {}, "🦉 Edvige è spenta"),
+            el("p", {}, "Per riaprirla usa il collegamento “Edvige Sort” sul Desktop o nel menu Start.")));
+        } }, "Spegni Edvige")))),
     el("div", { class: "savebar" },
       el("button", { class: "primary", onclick: save }, "Salva"),
       el("button", { onclick: async () => { if (await save()) { await api("/api/sync", { method: "POST", body: JSON.stringify({ reclassify: true }) }); pollSync(); } },
@@ -868,7 +883,62 @@ async function renderSettings() {
   $("#content").replaceChildren(el("div", { class: "toolbar" }, el("h2", {}, "Impostazioni e regole")), page);
 }
 
-api("/api/settings").then((s) => { state.settings = s; applyCats(s._categories); }).finally(render);
+// ---------- primo avvio: collegare Gmail ----------
+async function renderSetup(st) {
+  const link = (href, text) => el("a", { href, target: "_blank", rel: "noopener" }, text);
+  const msg = el("p", { class: "setup-msg" });
+  const fileInput = el("input", { type: "file", accept: ".json,application/json", onchange: upload });
+  const loginBtn = el("button", { class: "primary", disabled: !st.credentials, onclick: login }, "Accedi a Google");
+  const done = (ok) => (ok ? "✅ " : "");
+  async function upload() {
+    const fd = new FormData(); fd.append("file", fileInput.files[0]);
+    const r = await fetch("/api/setup/credentials", { method: "POST", body: fd }).then((x) => x.json());
+    if (r.error) { msg.textContent = "⚠️ " + r.error; return; }
+    st.credentials = true; renderSetup(st);
+  }
+  async function login() {
+    loginBtn.disabled = true; loginBtn.textContent = "Aspetto che tu finisca nel browser…";
+    msg.textContent = "Si è aperta una pagina di Google: accedi e accetta. Torna qui quando hai finito.";
+    try {
+      const r = await api("/api/setup/login", { method: "POST" });
+      $("#content").replaceChildren(el("div", { class: "setup" },
+        el("h2", {}, "🦉 Fatto!"),
+        el("p", {}, `Edvige è collegata a ${r.email}. Ora premi “Controlla nuove mail” in alto: Edvige propone una categoria per ogni mail, ` +
+          "e in Gmail non cambia niente finché non premi “Applica”."),
+        el("p", {}, "Prima, se vuoi, dai un'occhiata alle Impostazioni: lì scegli le categorie e chi smista le mail."),
+        el("div", {}, el("button", { class: "primary", onclick: () => go("importante") }, "Inizia"), " ",
+          el("button", { onclick: () => go("impostazioni") }, "Apri le Impostazioni"))));
+    } catch (e) {
+      msg.textContent = "⚠️ Accesso non riuscito: " + e.message;
+      loginBtn.disabled = false; loginBtn.textContent = "Riprova";
+    }
+  }
+  $("#nav").replaceChildren();
+  $("#syncBtn").hidden = true;  // prima si collega Gmail
+  $("#content").replaceChildren(el("div", { class: "setup" },
+    el("h2", {}, "Benvenuto in Edvige 🦉"),
+    el("p", {}, "Per leggere la tua posta, Google chiede che il programma sia registrato come “app”. Te la crei tu, gratis, e la usi solo tu: " +
+      "ci vogliono circa 10 minuti, una volta sola."),
+    el("h3", {}, done(st.credentials) + "1. Crea la tua app su Google Cloud"),
+    el("ol", {},
+      el("li", {}, link("https://console.cloud.google.com/projectcreate", "Crea un progetto"), " con il nome che vuoi (es. Edvige Sort). Se è la prima volta, accetta i termini di Google Cloud."),
+      el("li", {}, link("https://console.cloud.google.com/apis/library/gmail.googleapis.com", "Abilita la Gmail API"), ": controlla in alto che sia selezionato il progetto appena creato e premi “Abilita”."),
+      el("li", {}, link("https://console.cloud.google.com/auth/overview", "Configura la schermata di consenso"), ": “Inizia”, nome app Edvige Sort, la tua email come assistenza e come contatto, pubblico ", el("b", {}, "Esterno"), "."),
+      el("li", {}, "Nella sezione ", link("https://console.cloud.google.com/auth/audience", "Pubblico"), ", sotto “Utenti di prova”, aggiungi ", el("b", {}, "il tuo indirizzo Gmail"), "."),
+      el("li", {}, link("https://console.cloud.google.com/auth/clients/create", "Crea un client"), " di tipo ", el("b", {}, "App desktop"), ", poi premi “Scarica JSON”.")),
+    el("h3", {}, done(st.credentials) + "2. Dai a Edvige il file scaricato"),
+    st.credentials ? el("p", {}, "File ricevuto. (Per cambiarlo, scegline un altro.)") : null,
+    el("p", {}, fileInput),
+    el("h3", {}, "3. Accedi con il tuo account Google"),
+    el("p", {}, "Si apre il browser. Google avviserà che l'app “non è verificata”: è normale, perché è la tua. Premi ",
+      el("b", {}, "Avanzate → Vai a Edvige Sort"), " e accetta. Edvige chiede solo di leggere e mettere etichette: non può cancellare definitivamente niente."),
+    el("p", {}, loginBtn),
+    msg));
+}
+
+api("/api/settings").then((s) => { state.settings = s; applyCats(s._categories); })
+  .then(() => api("/api/setup")).then((st) => (st.credentials && st.token ? render() : renderSetup(st)))
+  .catch(render);
 api("/api/sync").then((s) => s.running && pollSync());
 </script>
 </body>

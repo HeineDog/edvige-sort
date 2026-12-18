@@ -3,6 +3,8 @@
 Avvio:            python app.py
 Prova senza Gmail: python app.py --demo   (mail finte al posto di Gmail; la classificazione è quella vera)
 """
+import json
+import os
 import re
 import sys
 import threading
@@ -527,6 +529,53 @@ def set_settings():
     settings["_renamed"] = renamed
     settings["_updated"] = apply_sender_rules()  # quante proposte sono cambiate grazie alle liste
     return jsonify(settings)
+
+
+# ---------- primo avvio: collegare Gmail ----------
+@app.get("/api/setup")
+def setup_state():
+    from gmail_client import CREDENTIALS_PATH, TOKEN_PATH
+    return jsonify({"demo": DEMO, "credentials": DEMO or CREDENTIALS_PATH.exists(),
+                    "token": DEMO or TOKEN_PATH.exists()})
+
+
+@app.post("/api/setup/credentials")
+def setup_credentials():
+    """Riceve il file JSON scaricato da Google Cloud e lo salva come credentials.json."""
+    from gmail_client import CREDENTIALS_PATH
+    f = request.files.get("file")
+    try:
+        data = json.loads(f.read().decode("utf-8-sig"))
+    except Exception:
+        return jsonify({"error": "Non riesco a leggere il file: deve essere il .json scaricato da Google."}), 400
+    info = data.get("installed") if isinstance(data, dict) else None
+    if not info or not info.get("client_id") or not info.get("client_secret"):
+        kind = "«Applicazione web»" if isinstance(data, dict) and "web" in data else "un altro tipo"
+        return jsonify({"error": f"Questo file è di {kind}: serve quello di un client di tipo «App desktop»."}), 400
+    CREDENTIALS_PATH.write_text(json.dumps(data), encoding="utf-8")
+    return jsonify({"ok": True})
+
+
+@app.post("/api/setup/login")
+def setup_login():
+    """Apre il browser per l'accesso a Google (aspetta che tu abbia finito) e dice con che account."""
+    global _gmail
+    try:
+        _gmail = None
+        email = gmail().service.users().getProfile(userId="me").execute()["emailAddress"]
+        return jsonify({"ok": True, "email": email})
+    except Exception as e:
+        _gmail = None
+        return jsonify({"error": str(e)}), 500
+
+
+@app.post("/api/shutdown")
+def shutdown():
+    """Spegne Edvige (gira in sottofondo, senza finestre da chiudere)."""
+    if sync_state["running"]:
+        return jsonify({"error": "Sta lavorando sulle mail: interrompi o aspetta che finisca."}), 409
+    threading.Timer(0.5, lambda: os._exit(0)).start()
+    return jsonify({"ok": True})
 
 
 @app.get("/")
